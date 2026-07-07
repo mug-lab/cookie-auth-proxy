@@ -1,0 +1,101 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "dev: start client and proxy",
+      "dependsOn": [
+        "client: serve",
+        "proxy: start with API origin"
+      ],
+      "dependsOrder": "parallel",
+      "problemMatcher": []
+    },
+    {
+      "label": "proxy: start",
+      "type": "shell",
+      "command": "npm",
+      "args": [
+        "start"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}/${input:proxyToolPath}"
+      },
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "cookie-auth-proxy",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "Proxy listening",
+          "endsPattern": "Admin\\s+->"
+        }
+      }
+    },
+    {
+      "label": "proxy: start with API origin",
+      "type": "shell",
+      "command": "npm",
+      "args": [
+        "start",
+        "--",
+        "${input:apiOrigin}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}/${input:proxyToolPath}"
+      },
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "cookie-auth-proxy",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "Proxy listening",
+          "endsPattern": "Admin\\s+->"
+        }
+      }
+    },
+    {
+      "label": "client: serve",
+      "type": "shell",
+      "command": "npm",
+      "args": [
+        "start",
+        "--",
+        "--live-reload=false"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "client-serve",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".",
+          "endsPattern": "Compiled successfully|Local:|Application bundle generation complete"
+        }
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "proxyToolPath",
+      "type": "promptString",
+      "description": "Proxy tool path from client workspace root",
+      "default": "tool/cookie-auth-proxy"
+    },
+    {
+      "id": "apiOrigin",
+      "type": "promptString",
+      "description": "API origin for this proxy session",
+      "default": "https://test-api.invalid"
+    }
+  ]
+}

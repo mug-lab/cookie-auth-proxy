@@ -1,0 +1,7 @@
+{
+  "clientOrigin": "http://localhost:8080",
+  "apiOrigin": "https://api.invalid",
+  "apiPathPatterns": [
+    "^(a+)+$"
+  ]
+}

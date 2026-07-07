@@ -1,0 +1,233 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Cookie Auth Proxy config",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "listenHost": {
+      "type": "string",
+      "default": "localhost"
+    },
+    "listenPort": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "default": 4300
+    },
+    "clientOrigin": {
+      "type": "string",
+      "format": "uri",
+      "default": "http://localhost:8080"
+    },
+    "apiOrigin": {
+      "type": "string",
+      "default": ""
+    },
+    "apiOriginAllowedPatterns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "apiPathPatterns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "apiPathExcludes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "preserveLocationHeaderPatterns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "locationHeaderQueryOverrides": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "apiCookie": {
+      "type": "string",
+      "default": ""
+    },
+    "sensitiveHeaderNames": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [
+        "authorization",
+        "cookie",
+        "proxy-authorization",
+        "set-cookie",
+        "x-api-key",
+        "x-auth-token"
+      ]
+    },
+    "sensitiveCookieNames": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "adminNotice": {
+      "type": "string",
+      "default": ""
+    },
+    "startupStubImportDir": {
+      "type": "string"
+    },
+    "startupOverrideImportDir": {
+      "type": "string"
+    },
+    "serverAppPath": {
+      "type": "string",
+      "default": "/"
+    },
+    "adminHost": {
+      "type": "string",
+      "default": "localhost"
+    },
+    "adminPort": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "default": 4301
+    },
+    "historyLimit": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 200
+    },
+    "maxAdminBodyBytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "maxRequestBodyInspectionBytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "maxResponseBodyRewriteBytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "maxHistoryBodyBytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "allowRemoteAccess": {
+      "type": "boolean",
+      "default": false
+    },
+    "stubsEnabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "stubs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/stub"
+      }
+    },
+    "jsonOverridesEnabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "jsonOverrides": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/jsonOverride"
+      }
+    },
+    "requestTimeoutMs": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "logLevel": {
+      "type": "string",
+      "enum": ["silent", "error", "info", "debug"],
+      "default": "info"
+    }
+  },
+  "definitions": {
+    "ruleCriteria": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "*"]
+        },
+        "pathPattern": {
+          "type": "string"
+        },
+        "queryParams": {
+          "type": "object"
+        },
+        "requestBody": {
+          "type": "object"
+        }
+      }
+    },
+    "stub": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/ruleCriteria"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            },
+            "headers": {
+              "type": "object"
+            },
+            "bodyEncoding": {
+              "type": "string",
+              "enum": ["json", "text", "base64"]
+            },
+            "body": {},
+            "bodyBase64": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "jsonOverride": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/ruleCriteria"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "object"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

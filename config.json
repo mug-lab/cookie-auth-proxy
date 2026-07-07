@@ -1,0 +1,43 @@
+{
+  "listenHost": "localhost",
+  "listenPort": 4300,
+  "clientOrigin": "http://localhost:8080",
+  "apiOrigin": "",
+  "apiOriginAllowedPatterns": [],
+  "adminNotice": "",
+  "apiPathPatterns": [
+    "^/api(?:/|$)"
+  ],
+  "apiPathExcludes": [
+    "^/$",
+    "^/favicon\\.ico$",
+    "^/(?:assets|static)(?:/|$)",
+    "^/sockjs-node(?:/|$)"
+  ],
+  "preserveLocationHeaderPatterns": [],
+  "locationHeaderQueryOverrides": [],
+  "apiCookie": "sessionId=",
+  "sensitiveHeaderNames": [
+    "authorization",
+    "cookie",
+    "proxy-authorization",
+    "set-cookie",
+    "x-api-key",
+    "x-auth-token"
+  ],
+  "sensitiveCookieNames": [],
+  "startupStubImportDir": "stubs",
+  "startupOverrideImportDir": "overrides",
+  "serverAppPath": "/",
+  "adminHost": "localhost",
+  "adminPort": 4301,
+  "historyLimit": 200,
+  "maxAdminBodyBytes": 1048576,
+  "maxRequestBodyInspectionBytes": 10485760,
+  "maxResponseBodyRewriteBytes": 52428800,
+  "maxHistoryBodyBytes": 524288,
+  "allowRemoteAccess": false,
+  "stubsEnabled": false,
+  "jsonOverridesEnabled": false,
+  "logLevel": "info"
+}

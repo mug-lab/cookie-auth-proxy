@@ -1,0 +1,13 @@
+node_modules/
+cookie-auth-proxy.config.json
+*.tgz
+.env
+.env.*
+coverage/
+.nyc_output/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+recovery-codes*
+*recovery*codes*

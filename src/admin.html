@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cookie Auth Proxy Admin</title>
+    <link rel="stylesheet" href="/admin/admin.css" />
+  </head>
+  <body>
+    <header><h1>Cookie Auth Proxy Admin</h1></header>
+    <div class="admin-notice hidden" id="adminNotice" role="status"></div>
+    <main>
+      <div>
+        <section>
+          <h2>Runtime</h2>
+          <div class="runtime-group">
+            <h3>Connection</h3>
+            <div class="muted" id="listen"></div>
+            <label>Client Origin</label>
+            <input id="clientOrigin" />
+            <p class="muted error-message" id="clientOriginError"></p>
+            <label>API Origin</label>
+            <input id="apiOrigin" />
+            <p class="muted error-message" id="apiOriginError"></p>
+          </div>
+
+          <div class="runtime-group">
+            <div class="section-head">
+              <h3>API Cookie</h3>
+              <span class="muted" id="cookieNote"></span>
+            </div>
+            <div class="cookie-header" aria-hidden="true">
+              <span>Name</span>
+              <span>Value</span>
+              <span></span>
+              <span></span>
+            </div>
+            <div class="cookie-list" id="cookieRows"></div>
+            <div class="row cookie-actions">
+              <button id="addCookie">Add Cookie</button>
+              <button id="toggleCookieValues">Show Values</button>
+            </div>
+          </div>
+
+          <div class="runtime-group runtime-command-group">
+            <div class="row">
+              <button class="primary" id="saveState" disabled>Apply</button>
+              <button id="refresh">Refresh</button>
+            </div>
+            <div class="runtime-actions">
+              <button id="openApp">
+                Open App
+                <span class="external-link-icon" aria-hidden="true"
+                  >&#8599;</span
+                >
+              </button>
+              <button id="openServerApp">
+                Open Server App
+                <span class="external-link-icon" aria-hidden="true"
+                  >&#8599;</span
+                >
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="main-panel" id="mainPanel">
+        <div class="panel active" id="historyPanel">
+          <div class="panel-sticky">
+            <div class="tabs">
+              <button class="tab active" data-tab="historyPanel">History</button>
+              <button class="tab" data-tab="stubsPanel">Stubs</button>
+              <button class="tab" data-tab="overridesPanel">Overrides</button>
+            </div>
+            <div class="toolbar">
+              <h2>API History</h2>
+              <div class="filters">
+                <button class="active" data-status-filter="all">All</button>
+                <button data-status-filter="2">2xx</button>
+                <button data-status-filter="3">3xx</button>
+                <button data-status-filter="4">4xx</button>
+                <button data-status-filter="5">5xx</button>
+                <button data-status-filter="other">Other</button>
+              </div>
+              <button id="clearHistory">Clear</button>
+            </div>
+            <label>Path Filter Regex</label>
+            <input id="pathFilter" placeholder="^/api/" />
+          </div>
+          <div class="scroll-area" id="historyScroll">
+            <div class="history" id="history"></div>
+          </div>
+        </div>
+
+        <div class="panel" id="stubsPanel">
+          <div class="panel-sticky">
+            <div class="tabs">
+              <button class="tab" data-tab="historyPanel">History</button>
+              <button class="tab active" data-tab="stubsPanel">Stubs</button>
+              <button class="tab" data-tab="overridesPanel">Overrides</button>
+            </div>
+            <div class="toolbar">
+              <h2>Stub Settings</h2>
+              <div class="toolbar-group">
+                <label class="switch">
+                  <span>All stubs</span>
+                  <input id="stubsEnabled" type="checkbox" checked />
+                  <span class="slider"></span>
+                </label>
+                <input
+                  id="importFile"
+                  type="file"
+                  accept="application/json,.json"
+                  style="display: none"
+                />
+                <button id="exportStubs">Export</button>
+                <button class="danger" id="cleanImportStubs">
+                  Clean Import
+                </button>
+                <button id="addImportStubs">Add Import</button>
+                <button class="primary" id="addStub">Add Stub</button>
+              </div>
+            </div>
+            <label>Filter</label>
+            <input id="stubFilter" placeholder="name / method / path" />
+          </div>
+          <div class="scroll-area" id="stubsScroll">
+            <div class="stubs" id="stubs"></div>
+          </div>
+        </div>
+
+        <div class="panel" id="overridesPanel">
+          <div class="panel-sticky">
+            <div class="tabs">
+              <button class="tab" data-tab="historyPanel">History</button>
+              <button class="tab" data-tab="stubsPanel">Stubs</button>
+              <button class="tab active" data-tab="overridesPanel">Overrides</button>
+            </div>
+            <div class="toolbar">
+              <h2>JSON Overrides</h2>
+              <div class="toolbar-group">
+                <label class="switch">
+                  <span>All overrides</span>
+                  <input id="jsonOverridesEnabled" type="checkbox" checked />
+                  <span class="slider"></span>
+                </label>
+                <input
+                  id="overrideImportFile"
+                  type="file"
+                  accept="application/json,.json"
+                  style="display: none"
+                />
+                <button id="exportOverrides">Export</button>
+                <button class="danger" id="cleanImportOverrides">
+                  Clean Import
+                </button>
+                <button id="addImportOverrides">Add Import</button>
+                <button class="primary" id="addOverride">Add Override</button>
+              </div>
+            </div>
+            <label>Filter</label>
+            <input id="overrideFilter" placeholder="name / method / path" />
+          </div>
+          <div class="scroll-area" id="overridesScroll">
+            <div class="overrides" id="overrides"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script src="/admin/state.js"></script>
+    <script src="/admin/renderers.js"></script>
+    <script src="/admin/editors.js"></script>
+    <script src="/admin/files.js"></script>
+    <script src="/admin/events.js"></script>
+  </body>
+</html>

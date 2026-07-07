@@ -1,0 +1,16 @@
+{
+  "clientOrigin": "http://localhost:8080",
+  "apiOrigin": "https://api.invalid",
+  "preserveLocationHeaderPatterns": [
+    "^/auth(?:/|$)"
+  ],
+  "locationHeaderQueryOverrides": [
+    {
+      "pathPattern": "^/auth(?:/|$)",
+      "locationPattern": "^https://login\\.invalid/",
+      "queryParams": {
+        "redirect_uri": "{publicOrigin}/auth/callback"
+      }
+    }
+  ]
+}

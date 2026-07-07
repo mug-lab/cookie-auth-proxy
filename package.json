@@ -1,0 +1,35 @@
+{
+  "name": "@mug-lab/cookie-auth-proxy",
+  "version": "0.1.0",
+  "description": "Local development proxy for cookie-authenticated web apps.",
+  "type": "commonjs",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mug-lab/cookie-auth-proxy.git"
+  },
+  "bugs": {
+    "url": "https://github.com/mug-lab/cookie-auth-proxy/issues"
+  },
+  "homepage": "https://github.com/mug-lab/cookie-auth-proxy#readme",
+  "bin": {
+    "cookie-auth-proxy": "src/proxy.js"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "SECURITY.md",
+    "config.json",
+    "cookie-auth-proxy.config.example.json",
+    "stubs/README.md",
+    "overrides/README.md"
+  ],
+  "scripts": {
+    "start": "node src/proxy.js --config config.json",
+    "start:example": "node src/proxy.js --config cookie-auth-proxy.config.example.json",
+    "test": "node test/check-syntax.js && node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
