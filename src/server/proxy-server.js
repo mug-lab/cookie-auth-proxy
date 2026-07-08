@@ -429,6 +429,7 @@ async function proxyHttp(req, res, targetOrigin, publicOrigin, config, label) {
       path: requestPath,
       headers: rewriteRequestHeaders(req, targetOrigin, publicOrigin, {
         apiCookie: isApi ? getActiveApiCookie(config) : "",
+        requestOrigin: isApi ? config.apiRequestOriginUrl : null,
       }),
       timeout: config.requestTimeoutMs,
     },

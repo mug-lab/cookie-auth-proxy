@@ -1,5 +1,15 @@
 # Cookie Auth Proxy
 
+[![npm version](https://img.shields.io/npm/v/@mug-lab/cookie-auth-proxy.svg)](https://www.npmjs.com/package/@mug-lab/cookie-auth-proxy)
+
+ローカル開発用ツールのため、通常は client app の devDependency として追加します。
+
+```console
+npm install -D @mug-lab/cookie-auth-proxy
+```
+
+Cookie Auth Proxy is intended for local development. Install it as a devDependency in your client app project.
+
 ## 注意 / Notice
 
 このツールはローカル開発支援用です。公開サーバとして動かすことは想定していません。
@@ -25,6 +35,10 @@ The browser accesses the proxy at `http://localhost:4300`. The proxy routes requ
 This tool is frontend-framework agnostic. It can be used with any web app that relies on cookie-based authentication.
 
 ## アーキテクチャ / Architecture
+
+> アーキテクチャ図は GitHub README で描画されます。npm 上でソース表示になる場合は GitHub README を参照してください。
+>
+> The architecture diagram is rendered on GitHub. If it appears as source text on npm, see the GitHub README.
 
 ```mermaid
 flowchart LR
@@ -97,7 +111,8 @@ configには `$schema` が設定されるため、VS Codeなどのエディタ�
 ```json
 {
   "clientOrigin": "http://localhost:8080",
-  "apiOrigin": "https://api.invalid"
+  "apiOrigin": "https://api.invalid",
+  "apiRequestOrigin": ""
 }
 ```
 
@@ -178,6 +193,7 @@ npm package として client app に導入する場合は、通常 `cookie-auth-
   "listenPort": 4300,
   "clientOrigin": "http://localhost:8080",
   "apiOrigin": "https://api.invalid",
+  "apiRequestOrigin": "",
   "apiPathPatterns": ["^/api(?:/|$)"],
   "apiPathExcludes": [
     "^/$",
@@ -202,6 +218,16 @@ npm package として client app に導入する場合は、通常 `cookie-auth-
 
 `apiOrigin` は空文字でも起動できます。その場合、管理画面から API origin を設定するまで API リクエストは 502 になります。
 
+`apiRequestOrigin` は、API へ送る `Origin` / `Referer` ヘッダーの基準Originです。空文字の場合は `apiOrigin` に追従します。フロントエンドとAPIが別オリジンで、API側がフロントエンドのOriginを許可している場合は、認証済みCookieを取得したフロントエンドのOriginを指定します。
+
+```json
+{
+  "clientOrigin": "http://localhost:8080",
+  "apiOrigin": "https://api.invalid",
+  "apiRequestOrigin": "https://app.invalid"
+}
+```
+
 `apiCookie` は Cookie 名だけを設定しておくこともできます。
 
 ```json
@@ -222,6 +248,7 @@ cookie-auth-proxy [apiOrigin] [options]
 
 - `--config <path>`: 設定ファイルを指定
 - `--api <origin>`: API origin を指定
+- `--api-request-origin <origin>`: API へ送る `Origin` / `Referer` の基準Originを指定
 - `--client <origin>`: client dev server の origin を指定
 - `--cookie <cookie>`: API に注入する Cookie を指定
 - `--host <host>`: プロキシの listen host を指定
@@ -270,6 +297,7 @@ cookie-auth-proxy --config cookie-auth-proxy.config.json --dry-run
 次の環境変数でも指定できます。
 
 - `API_ORIGIN`
+- `API_REQUEST_ORIGIN`
 - `API_COOKIE`
 - `CLIENT_ORIGIN`
 - `PROXY_HOST`

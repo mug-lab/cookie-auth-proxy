@@ -3,6 +3,7 @@
   "listenPort": 4300,
   "clientOrigin": "http://localhost:8080",
   "apiOrigin": "",
+  "apiRequestOrigin": "",
   "apiOriginAllowedPatterns": [],
   "adminNotice": "",
   "apiPathPatterns": [

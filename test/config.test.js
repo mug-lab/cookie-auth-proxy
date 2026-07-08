@@ -13,6 +13,7 @@ const ENV_KEYS = [
   "PROXY_PORT",
   "CLIENT_ORIGIN",
   "API_ORIGIN",
+  "API_REQUEST_ORIGIN",
   "API_COOKIE",
   "STARTUP_STUB_IMPORT_DIR",
   "STARTUP_OVERRIDE_IMPORT_DIR",
@@ -60,7 +61,24 @@ describe("buildConfig", () => {
       assert.equal(config.clientOriginUrl.origin, "http://localhost:5173");
       assert.equal(config.apiOrigin, "https://api.invalid");
       assert.equal(config.apiOriginUrl.origin, "https://api.invalid");
+      assert.equal(config.apiRequestOrigin, "");
+      assert.equal(config.apiRequestOriginUrl.origin, "https://api.invalid");
       assert.equal(config.publicOriginUrl.origin, "http://127.0.0.1:4310");
+    });
+  });
+
+  it("can use a separate API request origin", () => {
+    withoutProxyEnv(() => {
+      const config = buildConfig([
+        "--api",
+        "https://api.invalid",
+        "--api-request-origin",
+        "https://app.invalid/path",
+      ]);
+
+      assert.equal(config.apiOrigin, "https://api.invalid");
+      assert.equal(config.apiRequestOrigin, "https://app.invalid");
+      assert.equal(config.apiRequestOriginUrl.origin, "https://app.invalid");
     });
   });
 

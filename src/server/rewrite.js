@@ -5,14 +5,15 @@
 
 function rewriteRequestHeaders(req, targetOrigin, publicOrigin, options = {}) {
   const headers = { ...req.headers };
+  const requestOrigin = options.requestOrigin || targetOrigin;
 
   headers.host = targetOrigin.host;
-  headers.origin = targetOrigin.origin;
+  headers.origin = requestOrigin.origin;
 
   if (headers.referer) {
     headers.referer = String(headers.referer).replace(
       publicOrigin.origin,
-      targetOrigin.origin,
+      requestOrigin.origin,
     );
   }
 

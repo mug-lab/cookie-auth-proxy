@@ -5,6 +5,7 @@ const {
   getActiveApiCookie,
   setApiCookie,
   setApiOrigin,
+  setApiRequestOrigin,
   setClientOrigin,
 } = require("../config");
 const {
@@ -82,6 +83,10 @@ function startAdminServer(config) {
           listen: config.publicOriginUrl.origin,
           clientOrigin: config.clientOriginUrl.origin,
           apiOrigin: config.apiOriginUrl ? config.apiOriginUrl.origin : "",
+          apiRequestOrigin: config.apiRequestOrigin || "",
+          effectiveApiRequestOrigin: config.apiRequestOriginUrl
+            ? config.apiRequestOriginUrl.origin
+            : "",
           apiOriginAllowedPatterns: config.apiOriginAllowedPatterns,
           apiCookie: getActiveApiCookie(config),
           sensitiveHeaderNames: config.sensitiveHeaderNames,
@@ -105,6 +110,8 @@ function startAdminServer(config) {
           setClientOrigin(config, body.clientOrigin);
         if (Object.prototype.hasOwnProperty.call(body, "apiOrigin"))
           setApiOrigin(config, body.apiOrigin);
+        if (Object.prototype.hasOwnProperty.call(body, "apiRequestOrigin"))
+          setApiRequestOrigin(config, body.apiRequestOrigin);
         if (Object.prototype.hasOwnProperty.call(body, "apiCookie"))
           setApiCookie(config, body.apiCookie);
         if (Object.prototype.hasOwnProperty.call(body, "stubsEnabled")) {
@@ -121,6 +128,10 @@ function startAdminServer(config) {
           ok: true,
           clientOrigin: config.clientOriginUrl.origin,
           apiOrigin: config.apiOriginUrl ? config.apiOriginUrl.origin : "",
+          apiRequestOrigin: config.apiRequestOrigin || "",
+          effectiveApiRequestOrigin: config.apiRequestOriginUrl
+            ? config.apiRequestOriginUrl.origin
+            : "",
           hasCookie: Boolean(getActiveApiCookie(config)),
           stubsEnabled: config.runtime.stubsEnabled,
           jsonOverridesEnabled: config.runtime.jsonOverridesEnabled,

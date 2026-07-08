@@ -3,7 +3,12 @@
  */
 const $ = (id) => document.getElementById(id);
 const adminCsrfToken = window.__COOKIE_AUTH_PROXY_CSRF__ || "";
-let runtimeSnapshot = { clientOrigin: "", apiOrigin: "", apiCookie: "" };
+let runtimeSnapshot = {
+  clientOrigin: "",
+  apiOrigin: "",
+  apiRequestOrigin: "",
+  apiCookie: "",
+};
 let historyFilter = "all";
 let pathFilter = "";
 let lastHistory = [];
@@ -65,6 +70,10 @@ async function load() {
   proxyOrigin = state.listen;
   $("clientOrigin").value = state.clientOrigin;
   $("apiOrigin").value = state.apiOrigin;
+  $("apiRequestOrigin").value = state.apiRequestOrigin || "";
+  $("apiRequestOrigin").placeholder = state.effectiveApiRequestOrigin
+    ? `Blank: use ${state.effectiveApiRequestOrigin}`
+    : "Blank: use API Origin";
   renderCookieRows(parseCookieHeader(state.apiCookie || ""));
   $("adminNotice").textContent = state.adminNotice || "";
   $("adminNotice").classList.toggle(
@@ -77,6 +86,7 @@ async function load() {
   runtimeSnapshot = {
     clientOrigin: $("clientOrigin").value,
     apiOrigin: $("apiOrigin").value,
+    apiRequestOrigin: $("apiRequestOrigin").value,
     apiCookie: currentCookieHeader(),
   };
   updateApplyState();
@@ -99,13 +109,19 @@ async function load() {
 function updateApplyState() {
   const clientOriginError = validateClientOrigin($("clientOrigin").value);
   const originError = validateApiOrigin($("apiOrigin").value);
+  const apiRequestOriginError = validateApiRequestOrigin(
+    $("apiRequestOrigin").value,
+  );
   $("clientOriginError").textContent = clientOriginError;
   $("apiOriginError").textContent = originError;
+  $("apiRequestOriginError").textContent = apiRequestOriginError;
   $("saveState").disabled =
     Boolean(clientOriginError) ||
     Boolean(originError) ||
+    Boolean(apiRequestOriginError) ||
     ($("clientOrigin").value === runtimeSnapshot.clientOrigin &&
       $("apiOrigin").value === runtimeSnapshot.apiOrigin &&
+      $("apiRequestOrigin").value === runtimeSnapshot.apiRequestOrigin &&
       currentCookieHeader() === runtimeSnapshot.apiCookie);
 }
 
@@ -145,6 +161,21 @@ function validateApiOrigin(value) {
       : "This API origin is not allowed by the configured whitelist.";
   } catch {
     return "API origin whitelist configuration is invalid.";
+  }
+}
+
+/**
+ * API Request Origin入力値が空またはURLとして正しいか検証する。
+ */
+function validateApiRequestOrigin(value) {
+  if (!String(value || "").trim()) return "";
+
+  try {
+    const origin = new URL(value).origin;
+    if (origin === "null") throw new Error("origin is null");
+    return "";
+  } catch {
+    return "Enter a valid API request origin, or leave it blank.";
   }
 }
 

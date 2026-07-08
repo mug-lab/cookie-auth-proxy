@@ -96,6 +96,7 @@ $("overrideFilter").addEventListener("input", () => {
 
 $("clientOrigin").addEventListener("input", updateApplyState);
 $("apiOrigin").addEventListener("input", updateApplyState);
+$("apiRequestOrigin").addEventListener("input", updateApplyState);
 $("cookieRows").addEventListener("input", updateApplyState);
 $("addCookie").onclick = () => {
   addCookieRow();
@@ -179,22 +180,27 @@ $("saveState").onclick = async () => {
       body: JSON.stringify({
         clientOrigin: $("clientOrigin").value,
         apiOrigin: $("apiOrigin").value,
+        apiRequestOrigin: $("apiRequestOrigin").value,
         apiCookie: cookieHeader,
       }),
     });
     runtimeSnapshot = {
       clientOrigin: state.clientOrigin,
       apiOrigin: state.apiOrigin,
+      apiRequestOrigin: state.apiRequestOrigin,
       apiCookie: cookieHeader,
     };
     $("clientOrigin").value = state.clientOrigin;
     $("apiOrigin").value = state.apiOrigin;
+    $("apiRequestOrigin").value = state.apiRequestOrigin || "";
     updateApplyState();
     flash($("saveState"));
     await load();
   } catch (error) {
     if (String(error.message).includes("clientOrigin")) {
       $("clientOriginError").textContent = error.message;
+    } else if (String(error.message).includes("apiRequestOrigin")) {
+      $("apiRequestOriginError").textContent = error.message;
     } else {
       $("apiOriginError").textContent = error.message;
     }

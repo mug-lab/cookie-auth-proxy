@@ -40,6 +40,27 @@ describe("rewriteRequestHeaders", () => {
     assert.equal(headers["accept-encoding"], undefined);
     assert.equal(headers.connection, undefined);
   });
+
+  it("can send a separate API request origin", () => {
+    const apiRequestOrigin = new URL("https://app.invalid");
+    const headers = rewriteRequestHeaders(
+      {
+        headers: {
+          host: "localhost:4300",
+          origin: "http://localhost:4300",
+          referer: "http://localhost:4300/dashboard",
+        },
+      },
+      apiOrigin,
+      publicOrigin,
+      { requestOrigin: apiRequestOrigin },
+    );
+
+    assert.equal(headers.host, "api.invalid");
+    assert.equal(headers.origin, "https://app.invalid");
+    assert.equal(headers.referer, "https://app.invalid/dashboard");
+    assert.equal(headers["x-forwarded-host"], "localhost:4300");
+  });
 });
 
 describe("rewriteResponseHeaders", () => {

@@ -1,6 +1,6 @@
 {
   "name": "@mug-lab/cookie-auth-proxy",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Local development proxy for cookie-authenticated web apps.",
   "type": "commonjs",
   "license": "MIT",

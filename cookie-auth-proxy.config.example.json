@@ -3,11 +3,10 @@
   "listenPort": 4300,
   "clientOrigin": "http://localhost:8080",
   "apiOrigin": "https://api.invalid",
+  "apiRequestOrigin": "",
   "apiOriginAllowedPatterns": [],
   "adminNotice": "",
-  "apiPathPatterns": [
-    "^/api(?:/|$)"
-  ],
+  "apiPathPatterns": ["^/api(?:/|$)"],
   "apiPathExcludes": [
     "^/$",
     "^/favicon\\.ico$",

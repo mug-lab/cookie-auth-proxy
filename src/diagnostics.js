@@ -23,6 +23,9 @@ function dryRun(argv) {
     `Proxy: ${config.publicOriginUrl.origin}`,
     `Client: ${config.clientOriginUrl.origin}`,
     `API: ${config.apiOriginUrl ? config.apiOriginUrl.origin : "(not set)"}`,
+    `API Request Origin: ${
+      config.apiRequestOriginUrl ? config.apiRequestOriginUrl.origin : "(not set)"
+    }`,
     `Stubs: ${config.runtime.stubs.length}`,
     `JSON Overrides: ${config.runtime.jsonOverrides.length}`,
   ];
@@ -53,6 +56,12 @@ async function doctor(argv) {
     reports.push(warn("api origin", "API origin is not set yet."));
   } else {
     reports.push(ok("api origin", config.apiOriginUrl.origin));
+  }
+
+  if (!config.apiRequestOriginUrl) {
+    reports.push(warn("api request origin", "API request origin is not set yet."));
+  } else {
+    reports.push(ok("api request origin", config.apiRequestOriginUrl.origin));
   }
 
   if (config.apiOriginAllowedPatterns.length === 0) {

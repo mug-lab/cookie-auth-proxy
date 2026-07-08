@@ -12,6 +12,7 @@ const DEFAULTS = {
   listenPort: 4300,
   clientOrigin: "http://localhost:8080",
   apiOrigin: "",
+  apiRequestOrigin: "",
   apiOriginAllowedPatterns: [],
   apiPathPatterns: ["^/api(?:/|$)"],
   apiPathExcludes: [
@@ -71,6 +72,7 @@ function buildConfig(argv) {
   );
   setClientOrigin(config, config.clientOrigin);
   setApiOrigin(config, config.apiOrigin);
+  setApiRequestOrigin(config, config.apiRequestOrigin);
   config.publicOriginUrl = new URL(
     `http://${config.listenHost}:${config.listenPort}`,
   );
@@ -145,6 +147,7 @@ function readEnv() {
     listenPort: process.env.PROXY_PORT && Number(process.env.PROXY_PORT),
     clientOrigin: process.env.CLIENT_ORIGIN,
     apiOrigin: process.env.API_ORIGIN,
+    apiRequestOrigin: process.env.API_REQUEST_ORIGIN,
     runtimeApiCookie: process.env.API_COOKIE,
     startupStubImportDir: process.env.STARTUP_STUB_IMPORT_DIR,
     startupOverrideImportDir: process.env.STARTUP_OVERRIDE_IMPORT_DIR,
@@ -177,6 +180,7 @@ function mergeConfig(defaults, fileConfig, envConfig, args) {
     listenPort: args.port && Number(args.port),
     clientOrigin: args.client,
     apiOrigin: args.api || positionalApiOrigin,
+    apiRequestOrigin: args["api-request-origin"],
     runtimeApiCookie: args.cookie,
     startupStubImportDir: args["startup-stub-import-dir"],
     startupOverrideImportDir: args["startup-override-import-dir"],
@@ -256,6 +260,7 @@ function setApiOrigin(config, apiOrigin) {
   if (!apiOrigin) {
     config.apiOrigin = "";
     config.apiOriginUrl = null;
+    if (!config.apiRequestOrigin) config.apiRequestOriginUrl = null;
     return;
   }
 
@@ -274,6 +279,26 @@ function setApiOrigin(config, apiOrigin) {
 
   config.apiOrigin = apiOriginUrl.origin;
   config.apiOriginUrl = apiOriginUrl;
+  if (!config.apiRequestOrigin) config.apiRequestOriginUrl = apiOriginUrl;
+}
+
+/**
+ * APIへ送るOrigin/Refererの基準Originを設定へ反映する。
+ * 空の場合はAPI Originに追従する。
+ *
+ * @param {object} config マージ済みプロキシ設定。
+ * @param {string} apiRequestOrigin 設定ファイル、CLI、管理画面から入力されたOrigin。
+ */
+function setApiRequestOrigin(config, apiRequestOrigin) {
+  if (!String(apiRequestOrigin || "").trim()) {
+    config.apiRequestOrigin = "";
+    config.apiRequestOriginUrl = config.apiOriginUrl || null;
+    return;
+  }
+
+  const apiRequestOriginUrl = asOrigin(apiRequestOrigin, "apiRequestOrigin");
+  config.apiRequestOrigin = apiRequestOriginUrl.origin;
+  config.apiRequestOriginUrl = apiRequestOriginUrl;
 }
 
 /**
@@ -368,5 +393,6 @@ module.exports = {
   getActiveApiCookie,
   setApiCookie,
   setApiOrigin,
+  setApiRequestOrigin,
   setClientOrigin,
 };
