@@ -1,0 +1,66 @@
+name: Tag merged release PR
+
+on:
+  pull_request:
+    types: [closed]
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  tag:
+    if: ${{ github.event.pull_request.merged == true }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Extract version from branch name
+        id: branch
+        shell: bash
+        run: |
+          BRANCH="${{ github.event.pull_request.head.ref }}"
+
+          if [[ ! "$BRANCH" =~ ^feature/v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "Not a versioned feature branch. Skipping tag creation: $BRANCH"
+            exit 0
+          fi
+
+          echo "tag=release/v${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v6
+        if: ${{ steps.branch.outputs.tag != '' }}
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Verify package version
+        if: ${{ steps.branch.outputs.tag != '' }}
+        shell: bash
+        run: |
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          BRANCH_VERSION="${{ steps.branch.outputs.version }}"
+
+          if [ "$PKG_VERSION" != "$BRANCH_VERSION" ]; then
+            echo "package.json version $PKG_VERSION does not match branch version $BRANCH_VERSION"
+            exit 1
+          fi
+
+      - name: Create and push release tag
+        if: ${{ steps.branch.outputs.tag != '' }}
+        shell: bash
+        run: |
+          TAG="${{ steps.branch.outputs.tag }}"
+
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag already exists: $TAG"
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git tag "$TAG"
+          git push origin "$TAG"

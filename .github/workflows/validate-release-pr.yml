@@ -1,0 +1,40 @@
+name: Validate release PR
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Validate release branch version
+        shell: bash
+        run: |
+          BRANCH="${{ github.event.pull_request.head.ref }}"
+
+          if [[ ! "$BRANCH" =~ ^feature/v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "Not a versioned feature branch. Skipping release version validation: $BRANCH"
+            exit 0
+          fi
+
+          BRANCH_VERSION="${BASH_REMATCH[1]}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+
+          if [ "$PKG_VERSION" != "$BRANCH_VERSION" ]; then
+            echo "versioned feature branch does not match package.json version."
+            echo "branch:       $BRANCH"
+            echo "branch tag:   v$BRANCH_VERSION"
+            echo "package.json: $PKG_VERSION"
+            exit 1
+          fi
+
+          echo "versioned feature branch and package.json version match: v$PKG_VERSION"
