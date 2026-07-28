@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const net = require("node:net");
 const path = require("node:path");
 const { buildConfig } = require("./config");
+const { validateHistoryBodyDirectory } = require("./history-store");
 const { createRuntimeState } = require("./runtime");
 
 /**
@@ -49,6 +50,7 @@ async function doctor(argv) {
   reports.push(
     ...checkImportDirectory("overrides", config.startupOverrideImportDir),
   );
+  reports.push(...checkHistoryBodyDirectory(config.historyBodyDir));
   reports.push(await checkPort("proxy port", config.listenHost, config.listenPort));
   reports.push(await checkPort("admin port", config.adminHost, config.adminPort));
 
@@ -76,6 +78,19 @@ async function doctor(argv) {
   }
 
   return reports;
+}
+
+/**
+ * 履歴Body一時フォルダが起動時の安全確認を通るか検証する。
+ */
+function checkHistoryBodyDirectory(directory) {
+  try {
+    const resolved = validateHistoryBodyDirectory(directory);
+    const suffix = fs.existsSync(resolved) ? "" : " (will be created)";
+    return [ok("history body directory", `${directory}${suffix}`)];
+  } catch (error) {
+    return [fail("history body directory", error.message)];
+  }
 }
 
 /**

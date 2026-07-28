@@ -21,10 +21,12 @@ describe("initConfig", () => {
       assert.equal(config.$schema, "tools/proxy/cookie-auth-proxy.schema.json");
       assert.equal(config.startupStubImportDir, "tools/proxy/stubs");
       assert.equal(config.startupOverrideImportDir, "tools/proxy/overrides");
+      assert.equal(config.historyBodyDir, "tools/proxy/history");
       assert.ok(fs.existsSync("tools/proxy/cookie-auth-proxy.schema.json"));
       assert.ok(fs.existsSync("tools/proxy/stubs/README.md"));
       assert.ok(fs.existsSync("tools/proxy/overrides/README.md"));
-      assert.equal(result.supportPaths.length, 3);
+      assert.equal(fs.readFileSync("tools/proxy/history/.gitignore", "utf8"), "*\n!.gitignore\n");
+      assert.equal(result.supportPaths.length, 4);
     } finally {
       process.chdir(cwd);
       fs.rmSync(tempDir, { recursive: true, force: true });

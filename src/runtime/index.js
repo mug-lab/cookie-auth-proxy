@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { createHistoryBodyStore } = require("../history-store");
 const { compileSafeRegex } = require("../regex");
 
 /**
@@ -27,6 +28,7 @@ function createRuntimeState(config) {
   return {
     history: [],
     nextHistoryId: 1,
+    historyBodyStore: null,
     stubsEnabled: config.stubsEnabled === true,
     stubs: [...configuredStubs, ...startupStubs]
       .map(normalizeStub)
@@ -471,28 +473,52 @@ function validateRegexValue(label, value) {
 /**
  * API通信履歴へ1件追加し、上限件数を超えた古い履歴を破棄する。
  */
-function addHistory(config, entry) {
+async function addHistory(config, entry) {
+  const id = config.runtime.nextHistoryId;
+  const at = new Date().toISOString();
+  config.runtime.nextHistoryId += 1;
+  const {
+    responseBody,
+    responseBodyBase64,
+    responseBodyBuffer,
+    responseBodyFileName,
+    responseBodySize,
+    responseBodyStorageError,
+    ...historyEntry
+  } = entry;
+  const storedBody = await storeHistoryBody(config, {
+    responseBody,
+    responseBodyBase64,
+    responseBodyBuffer,
+    responseBodyFileName,
+    responseBodySize,
+    responseBodyEncoding: entry.responseBodyEncoding,
+    responseBodyStorageError,
+  });
   const item = {
-    id: config.runtime.nextHistoryId,
-    at: new Date().toISOString(),
-    ...entry,
+    id,
+    at,
+    ...historyEntry,
+    ...storedBody,
   };
 
-  config.runtime.nextHistoryId += 1;
   config.runtime.history.push(item);
+  config.runtime.history.sort((left, right) => left.id - right.id);
   if (config.runtime.history.length > config.historyLimit) {
-    config.runtime.history.splice(
+    const removed = config.runtime.history.splice(
       0,
       config.runtime.history.length - config.historyLimit,
     );
+    await Promise.allSettled(
+      removed.map((removedItem) =>
+        config.runtime.historyBodyStore?.remove(
+          removedItem.responseBodyFileName,
+        ),
+      ),
+    );
   }
-}
 
-/**
- * trimBodyを実行する。
- */
-function trimBody(value) {
-  return Buffer.isBuffer(value) ? value.toString("utf8") : String(value || "");
+  return item;
 }
 
 /**
@@ -505,39 +531,137 @@ function stubBodyBuffer(stub) {
 }
 
 /**
- * レスポンスBufferを履歴保存用の本文情報へ変換する。
+ * レスポンスBufferをファイル保存用の履歴Body情報へ変換する。
  */
-function historyBodyFromBuffer(buffer, encoding, maxBytes = Infinity) {
-  const truncated = Number.isFinite(maxBytes) && buffer.length > maxBytes;
-  const storedBuffer = truncated ? buffer.subarray(buffer.length - maxBytes) : buffer;
-  return historyBodyFromStoredBuffer(storedBuffer, buffer.length, encoding);
+function historyBodyFromBuffer(buffer, encoding) {
+  return {
+    responseBodyBuffer: buffer,
+    responseBodyEncoding: encoding === "base64" ? "base64" : "text",
+    responseBodySize: buffer.length,
+  };
 }
 
 /**
- * すでに上限内へ切り詰めたレスポンスBufferを履歴保存用の本文情報へ変換する。
+ * ファイル保存済みの履歴Body情報を履歴項目へ変換する。
  */
-function historyBodyFromStoredBuffer(storedBuffer, totalBytes, encoding) {
-  const truncated = storedBuffer.length < totalBytes;
-
-  if (encoding === "base64") {
+function historyBodyFromFileResult(result, encoding) {
+  if (result.error) {
     return {
-      responseBodyEncoding: "base64",
-      responseBody: "",
-      responseBodyBase64: storedBuffer.toString("base64"),
-      responseBodySize: totalBytes,
-      responseBodyStoredSize: storedBuffer.length,
-      responseBodyTruncated: truncated,
+      responseBodyEncoding: encoding === "base64" ? "base64" : "text",
+      responseBodySize: Number(result.size) || 0,
+      responseBodyStorageError: result.error.message,
     };
   }
 
   return {
-    responseBodyEncoding: "text",
-    responseBody: trimBody(storedBuffer),
-    responseBodyBase64: "",
-    responseBodySize: totalBytes,
-    responseBodyStoredSize: storedBuffer.length,
-    responseBodyTruncated: truncated,
+    responseBodyEncoding: encoding === "base64" ? "base64" : "text",
+    responseBodyFileName: result.fileName,
+    responseBodySize: result.size,
   };
+}
+
+/**
+ * 履歴Bodyストアを起動し、前回起動時の一時ファイルを削除する。
+ */
+function initializeHistoryBodyStore(config) {
+  const store = createHistoryBodyStore(config.historyBodyDir);
+  config.runtime.historyBodyStore = store;
+  return store;
+}
+
+/**
+ * 現在の履歴と対応Bodyファイルを削除する。
+ */
+async function clearHistory(config) {
+  const removed = config.runtime.history.splice(
+    0,
+    config.runtime.history.length,
+  );
+  await Promise.allSettled(
+    removed.map((item) =>
+      config.runtime.historyBodyStore?.remove(item.responseBodyFileName),
+    ),
+  );
+}
+
+/**
+ * シグナルによる正常終了時に履歴Bodyファイルを削除する。
+ */
+async function cleanupHistoryBodyStore(config) {
+  await config.runtime.historyBodyStore?.cleanup();
+}
+
+/**
+ * exitイベントの同期処理でも履歴Bodyファイルを可能な範囲で削除する。
+ */
+function cleanupHistoryBodyStoreSync(config) {
+  config.runtime.historyBodyStore?.cleanupSync();
+}
+
+/**
+ * 履歴項目からBodyだけを一時ファイルへ移し、公開用メタデータを返す。
+ */
+async function storeHistoryBody(config, body) {
+  const encoding = body.responseBodyEncoding === "base64" ? "base64" : "text";
+  const store = config.runtime.historyBodyStore;
+  if (body.responseBodyFileName) {
+    return {
+      responseBodyEncoding: encoding,
+      responseBodyFileName: body.responseBodyFileName,
+      responseBodySize: Number(body.responseBodySize) || 0,
+      responseBodyAvailable: true,
+    };
+  }
+
+  if (!store) {
+    return {
+      responseBodyEncoding: encoding,
+      responseBodySize: Number(body.responseBodySize) || 0,
+      responseBodyAvailable: false,
+      responseBodyStorageError: "History body store is not initialized.",
+    };
+  }
+
+  if (body.responseBodyStorageError) {
+    return {
+      responseBodyEncoding: encoding,
+      responseBodySize: Number(body.responseBodySize) || 0,
+      responseBodyAvailable: false,
+      responseBodyStorageError: String(body.responseBodyStorageError),
+    };
+  }
+
+  let buffer;
+  if (Buffer.isBuffer(body.responseBodyBuffer)) {
+    buffer = body.responseBodyBuffer;
+  } else if (body.responseBodyBase64 !== undefined) {
+    buffer = Buffer.from(body.responseBodyBase64 || "", "base64");
+  } else if (body.responseBody !== undefined) {
+    buffer = Buffer.from(String(body.responseBody || ""), "utf8");
+  } else {
+    return {
+      responseBodyEncoding: encoding,
+      responseBodySize: Number(body.responseBodySize) || 0,
+      responseBodyAvailable: false,
+    };
+  }
+
+  try {
+    const stored = await store.writeBuffer(buffer);
+    return {
+      responseBodyEncoding: encoding,
+      responseBodyFileName: stored.fileName,
+      responseBodySize: stored.size,
+      responseBodyAvailable: true,
+    };
+  } catch (error) {
+    return {
+      responseBodyEncoding: encoding,
+      responseBodySize: buffer.length,
+      responseBodyAvailable: false,
+      responseBodyStorageError: error.message,
+    };
+  }
 }
 
 /**
@@ -656,13 +780,17 @@ function runtimeLog(config, level, ...parts) {
 module.exports = {
   addHistory,
   applyJsonOverrides,
+  cleanupHistoryBodyStore,
+  cleanupHistoryBodyStoreSync,
+  clearHistory,
   createRuntimeState,
   exportJsonOverride,
   exportStub,
   findJsonOverrides,
   findStub,
   historyBodyFromBuffer,
-  historyBodyFromStoredBuffer,
+  historyBodyFromFileResult,
+  initializeHistoryBodyStore,
   normalizeJsonOverride,
   normalizeStub,
   parseRequestBody,

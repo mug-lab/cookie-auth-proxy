@@ -17,6 +17,7 @@ const ENV_KEYS = [
   "API_COOKIE",
   "STARTUP_STUB_IMPORT_DIR",
   "STARTUP_OVERRIDE_IMPORT_DIR",
+  "HISTORY_BODY_DIR",
   "SERVER_APP_PATH",
   "ADMIN_HOST",
   "ADMIN_PORT",
@@ -64,6 +65,14 @@ describe("buildConfig", () => {
       assert.equal(config.apiRequestOrigin, "");
       assert.equal(config.apiRequestOriginUrl.origin, "https://api.invalid");
       assert.equal(config.publicOriginUrl.origin, "http://127.0.0.1:4310");
+      assert.equal(config.historyBodyDir, "cookie-auth-proxy/history");
+    });
+  });
+
+  it("accepts a history body directory from CLI", () => {
+    withoutProxyEnv(() => {
+      const config = buildConfig(["--history-body-dir", "tools/history"]);
+      assert.equal(config.historyBodyDir, "tools/history");
     });
   });
 

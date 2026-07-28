@@ -356,8 +356,10 @@ async function copyBody(event, id) {
   event.stopPropagation();
   const button = event.currentTarget;
   const item = await getHistoryDetail(id);
-  if (!item) return;
-  await navigator.clipboard.writeText(formatBody(item.responseBody || ""));
+  if (!item || !item.responseBodyAvailable) return;
+  await navigator.clipboard.writeText(
+    formatBody(await getHistoryBodyText(id)),
+  );
   flash(button);
 }
 
@@ -369,10 +371,10 @@ async function downloadHistoryBody(event, id) {
   event.stopPropagation();
   const button = event.currentTarget;
   const item = await getHistoryDetail(id);
-  if (!item || !item.responseBodyBase64) return;
+  if (!item || !item.responseBodyAvailable) return;
   downloadBytes(
     historyBodyFilename(item),
-    base64ToBytes(item.responseBodyBase64),
+    await getHistoryBodyBytes(id),
     contentTypeOf(item.responseHeaders),
   );
   flash(button);
@@ -443,6 +445,15 @@ async function addStubFromHistory(event, id) {
   event.stopPropagation();
   const item = await getHistoryDetail(id);
   if (!item) return;
+  const binary = isBinaryBody(item);
+  const bodyBytes =
+    item.responseBodyAvailable && binary
+      ? await getHistoryBodyBytes(id)
+      : null;
+  const body =
+    item.responseBodyAvailable && !binary
+      ? await getHistoryBodyText(id)
+      : "";
   const stub = await api("/admin/stubs", {
     method: "POST",
     body: JSON.stringify({
@@ -456,8 +467,8 @@ async function addStubFromHistory(event, id) {
         "content-type": "application/json; charset=utf-8",
       },
       bodyEncoding: historyStubBodyEncoding(item),
-      body: isBinaryBody(item) ? "" : item.responseBody || "",
-      bodyBase64: item.responseBodyBase64 || "",
+      body,
+      bodyBase64: bodyBytes ? bytesToBase64(bodyBytes) : "",
     }),
   });
   document.querySelector('[data-tab="stubsPanel"]').click();

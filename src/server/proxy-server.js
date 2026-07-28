@@ -7,7 +7,7 @@ const {
   findJsonOverrides,
   findStub,
   historyBodyFromBuffer,
-  historyBodyFromStoredBuffer,
+  historyBodyFromFileResult,
   parseRequestBody,
   queryParamsObject,
   stubBodyBuffer,
@@ -111,7 +111,7 @@ function sendForbiddenCrossSiteApiRequest(req, res, config) {
   };
   res.writeHead(403, headers);
   res.end(body);
-  addHistory(config, {
+  void addHistory(config, {
     type: "error",
     method: req.method,
     path: `${requestUrl.pathname}${requestUrl.search}`,
@@ -140,7 +140,7 @@ function sendMissingApiOrigin(req, res, config) {
   };
   res.writeHead(502, headers);
   res.end(body);
-  addHistory(config, {
+  void addHistory(config, {
     type: "error",
     method: req.method,
     path: `${requestUrl.pathname}${requestUrl.search}`,
@@ -220,49 +220,17 @@ function canBufferForRewrite(headers, maxBytes) {
 }
 
 /**
- * ストリーミング中に履歴表示用の末尾バイトだけ保持する。
- */
-function createTailRecorder(maxBytes) {
-  const chunks = [];
-  let storedBytes = 0;
-  let totalBytes = 0;
-
-  return {
-    write(chunk) {
-      totalBytes += chunk.length;
-      if (maxBytes <= 0) return;
-
-      chunks.push(chunk);
-      storedBytes += chunk.length;
-      while (storedBytes > maxBytes && chunks.length > 0) {
-        const excess = storedBytes - maxBytes;
-        const first = chunks[0];
-        if (first.length <= excess) {
-          chunks.shift();
-          storedBytes -= first.length;
-        } else {
-          chunks[0] = first.subarray(excess);
-          storedBytes -= excess;
-        }
-      }
-    },
-    toHistory(encoding) {
-      return historyBodyFromStoredBuffer(
-        Buffer.concat(chunks, storedBytes),
-        totalBytes,
-        encoding,
-      );
-    },
-  };
-}
-
-/**
- * Bodyを書き換えずにブラウザへストリーミングし、履歴用本文だけ上限付きで残す。
+ * Bodyを書き換えずにブラウザと履歴ファイルへストリーミングする。
  */
 function streamOriginalResponse(proxyRes, res, responseHeaders, options) {
-  const { statusCode, statusMessage, historyEncoding, maxHistoryBodyBytes } = options;
+  const {
+    statusCode,
+    statusMessage,
+    historyEncoding,
+    historyBodyStore,
+  } = options;
   const contentLength = getContentLength(proxyRes.headers);
-  const tail = createTailRecorder(maxHistoryBodyBytes);
+  const recorder = historyBodyStore?.createRecorder();
 
   if (contentLength !== null) {
     responseHeaders["content-length"] = contentLength;
@@ -271,16 +239,20 @@ function streamOriginalResponse(proxyRes, res, responseHeaders, options) {
   res.writeHead(statusCode, statusMessage, responseHeaders);
 
   return new Promise((resolve, reject) => {
-    proxyRes.on("data", (chunk) => {
-      tail.write(chunk);
-    });
-    proxyRes.on("end", () => {
-      resolve(tail.toHistory(historyEncoding));
+    proxyRes.on("end", async () => {
+      if (!recorder) {
+        resolve(null);
+        return;
+      }
+      const result = await recorder.complete();
+      resolve(historyBodyFromFileResult(result, historyEncoding));
     });
     proxyRes.on("error", (error) => {
+      recorder?.abort(error);
       res.destroy(error);
       reject(error);
     });
+    if (recorder) proxyRes.pipe(recorder.stream);
     proxyRes.pipe(res);
   });
 }
@@ -293,7 +265,7 @@ function bufferOrStreamOriginalResponse(proxyRes, res, responseHeaders, options)
     statusCode,
     statusMessage,
     historyEncoding,
-    maxHistoryBodyBytes,
+    historyBodyStore,
     maxRewriteBytes,
   } = options;
 
@@ -302,19 +274,17 @@ function bufferOrStreamOriginalResponse(proxyRes, res, responseHeaders, options)
       statusCode,
       statusMessage,
       historyEncoding,
-      maxHistoryBodyBytes,
+      historyBodyStore,
     }).then((historyBody) => ({ streamed: true, historyBody }));
   }
 
   return new Promise((resolve, reject) => {
     const chunks = [];
-    const tail = createTailRecorder(maxHistoryBodyBytes);
+    let recorder = null;
     let total = 0;
     let streaming = false;
 
     proxyRes.on("data", (chunk) => {
-      tail.write(chunk);
-
       if (streaming) {
         return;
       }
@@ -326,17 +296,29 @@ function bufferOrStreamOriginalResponse(proxyRes, res, responseHeaders, options)
       }
 
       streaming = true;
+      recorder = historyBodyStore?.createRecorder();
       res.writeHead(statusCode, statusMessage, responseHeaders);
-      chunks.forEach((entry) => res.write(entry));
+      chunks.forEach((entry) => {
+        recorder?.stream.write(entry);
+        res.write(entry);
+      });
+      recorder?.stream.write(chunk);
       res.write(chunk);
+      if (recorder) proxyRes.pipe(recorder.stream);
       proxyRes.pipe(res, { end: false });
       chunks.length = 0;
     });
 
-    proxyRes.on("end", () => {
+    proxyRes.on("end", async () => {
+      const stored = recorder ? await recorder.complete() : null;
       if (streaming) {
         res.end();
-        resolve({ streamed: true, historyBody: tail.toHistory(historyEncoding) });
+        resolve({
+          streamed: true,
+          historyBody: stored
+            ? historyBodyFromFileResult(stored, historyEncoding)
+            : null,
+        });
         return;
       }
 
@@ -344,6 +326,7 @@ function bufferOrStreamOriginalResponse(proxyRes, res, responseHeaders, options)
     });
 
     proxyRes.on("error", (error) => {
+      recorder?.abort(error);
       if (streaming) {
         res.destroy(error);
       }
@@ -403,7 +386,7 @@ async function proxyHttp(req, res, targetOrigin, publicOrigin, config, label) {
     };
     res.writeHead(stub.status, headers);
     res.end(body);
-    addHistory(config, {
+    await addHistory(config, {
       type: "stub",
       method: req.method,
       path: requestPath,
@@ -455,12 +438,12 @@ async function proxyHttp(req, res, targetOrigin, publicOrigin, config, label) {
           statusCode: proxyRes.statusCode || 502,
           statusMessage: proxyRes.statusMessage,
           historyEncoding: "text",
-          maxHistoryBodyBytes: config.maxHistoryBodyBytes,
+          historyBodyStore: config.runtime.historyBodyStore,
           maxRewriteBytes: config.maxResponseBodyRewriteBytes,
         })
-          .then((result) => {
+          .then(async (result) => {
             if (result.streamed) {
-              addHistory(config, {
+              await addHistory(config, {
                 type: "remote",
                 method: req.method,
                 path: requestPath,
@@ -511,7 +494,7 @@ async function proxyHttp(req, res, targetOrigin, publicOrigin, config, label) {
             );
             res.end(body);
             if (isApi) {
-              addHistory(config, {
+              await addHistory(config, {
                 type: "remote",
                 method: req.method,
                 path: requestPath,
@@ -525,11 +508,7 @@ async function proxyHttp(req, res, targetOrigin, publicOrigin, config, label) {
                   .map(ruleHistorySummary),
                 requestQuery: requestMatch.queryParams,
                 requestBody: requestMatch.requestBody,
-                ...historyBodyFromBuffer(
-                  body,
-                  "text",
-                  config.maxHistoryBodyBytes,
-                ),
+                ...historyBodyFromBuffer(body, "text"),
               });
             }
             log(
@@ -553,11 +532,11 @@ async function proxyHttp(req, res, targetOrigin, publicOrigin, config, label) {
         statusCode: proxyRes.statusCode || 502,
         statusMessage: proxyRes.statusMessage,
         historyEncoding: "base64",
-        maxHistoryBodyBytes: config.maxHistoryBodyBytes,
+        historyBodyStore: isApi ? config.runtime.historyBodyStore : null,
       })
-        .then((historyBody) => {
+        .then(async (historyBody) => {
           if (isApi) {
-            addHistory(config, {
+            await addHistory(config, {
               type: "remote",
               method: req.method,
               path: requestPath,
@@ -567,7 +546,7 @@ async function proxyHttp(req, res, targetOrigin, publicOrigin, config, label) {
               responseHeaders,
               requestQuery: requestMatch.queryParams,
               requestBody: requestMatch.requestBody,
-              ...historyBody,
+              ...(historyBody || {}),
             });
           }
           log(
@@ -602,7 +581,7 @@ async function proxyHttp(req, res, targetOrigin, publicOrigin, config, label) {
       `Proxy error while connecting to ${targetOrigin.origin}: ${error.message}`,
     );
     if (isApi) {
-      addHistory(config, {
+      void addHistory(config, {
         type: "error",
         method: req.method,
         path: requestPath,

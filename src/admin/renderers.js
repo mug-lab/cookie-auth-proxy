@@ -170,7 +170,7 @@ function renderHistory(items) {
     ),
   );
   const scrollPositions = capturePreScroll();
-  const displayed = items.slice(-historyDisplayLimit).reverse();
+  const displayed = items.slice().reverse();
   const signature = [
     historyFilter,
     pathFilter,
@@ -234,14 +234,14 @@ function renderHistoryEntry(item, openIds) {
             <span class="pill status-pill">${escapeHtml(item.status)}</span>
             <span class="pill">${escapeHtml(item.type)}</span>
             <span class="pill">${escapeHtml(item.durationMs)}ms</span>
-            ${binary ? `<span class="pill">${bodySizeLabel(item.responseBodySize)}</span>` : ""}
-            ${item.responseBodyTruncated ? `<span class="pill">body truncated</span>` : ""}
+            ${item.responseBodySize ? `<span class="pill">${bodySizeLabel(item.responseBodySize)}</span>` : ""}
+            ${item.responseBodyAvailable ? "" : `<span class="pill">body unavailable</span>`}
             ${item.appliedOverrideIds && item.appliedOverrideIds.length ? `<span class="pill">override ${item.appliedOverrideIds.length}</span>` : ""}
             ${item.responseBodyRewriteSkipped ? `<span class="pill">body passthrough</span>` : ""}
             ${item.jsonOverrideSkipped ? `<span class="pill">override skipped ${item.skippedOverrideIds ? item.skippedOverrideIds.length : ""}</span>` : ""}
           </span>
           <span class="entry-actions">
-            <button title="Add stub from this response" onclick="addStubFromHistory(event, '${escapeAttr(item.id)}')">Stub</button>
+            <button title="Add stub from this response" onclick="addStubFromHistory(event, '${escapeAttr(item.id)}')" ${item.responseBodyAvailable ? "" : "disabled"}>Stub</button>
             <button title="Add JSON override from this response" onclick="addOverrideFromHistory(event, '${escapeAttr(item.id)}')">Override</button>
           </span>
         </span></summary>
@@ -273,16 +273,16 @@ async function renderHistoryDetail(id) {
   if (!root || root.dataset.loaded === "true") return;
 
   root.innerHTML = `<p class="muted">Loading detail...</p>`;
-  const item = await getHistoryDetail(id);
-  const binary = isBinaryBody(item);
-  root.dataset.loaded = "true";
-  root.innerHTML = `
+  try {
+    const item = await getHistoryDetail(id);
+    const binary = isBinaryBody(item);
+    const textBody =
+      !binary && item.responseBodyAvailable
+        ? await getHistoryBodyText(id)
+        : "";
+    root.dataset.loaded = "true";
+    root.innerHTML = `
     <div class="muted">${escapeHtml(item.at)} / ${escapeHtml(item.origin)}</div>
-    ${
-      item.responseBodyTruncated
-        ? `<p class="muted">Response body display was truncated by size limit. Showing the newest ${bodySizeLabel(item.responseBodyStoredSize)} of ${bodySizeLabel(item.responseBodySize)}.</p>`
-        : ""
-    }
     ${
       item.responseBodyRewriteSkipped
         ? `<p class="muted">Response body rewrite was skipped because the body exceeded the configured rewrite size limit.</p>`
@@ -298,16 +298,23 @@ async function renderHistoryDetail(id) {
     <div class="section-head">
       <h3>Body</h3>
       ${
-        binary
+        !item.responseBodyAvailable
+          ? ""
+          : binary
           ? `<button class="icon" title="Download response body" onclick="downloadHistoryBody(event, '${escapeAttr(item.id)}')">DL</button>`
           : `<button class="icon" title="Copy response body" onclick="copyBody(event, '${escapeAttr(item.id)}')">Copy</button>`
       }
     </div>
     ${
-      binary
+      !item.responseBodyAvailable
+        ? `<p class="muted">${escapeHtml(item.responseBodyStorageError || "Response body is not available.")}</p>`
+        : binary
         ? `<p class="muted">Binary body (${bodySizeLabel(item.responseBodySize)}). Use Download or create a stub from this history row.</p>`
-        : `<pre data-scroll-key="${escapeAttr(item.id)}:body">${escapeHtml(formatBody(item.responseBody || ""))}</pre>`
+        : `<pre data-scroll-key="${escapeAttr(item.id)}:body">${escapeHtml(formatBody(textBody))}</pre>`
     }`;
+  } catch (error) {
+    root.innerHTML = `<p class="error">${escapeHtml(error.message)}</p>`;
+  }
 }
 
 /**
