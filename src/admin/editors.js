@@ -349,6 +349,22 @@ function setEditorError(root, message) {
 }
 
 /**
+ * 履歴行の操作エラーをサマリ内へ表示する。
+ */
+function setHistoryActionError(id, message) {
+  const key = String(id);
+  if (message) {
+    historyActionErrors.set(key, message);
+  } else {
+    historyActionErrors.delete(key);
+  }
+  const target = document.querySelector(
+    `[data-history-action-error="${id}"]`,
+  );
+  if (target) target.textContent = message || "";
+}
+
+/**
  * 履歴のレスポンス本文を整形してクリップボードへコピーする。
  */
 async function copyBody(event, id) {
@@ -358,7 +374,7 @@ async function copyBody(event, id) {
   const item = await getHistoryDetail(id);
   if (!item || !item.responseBodyAvailable) return;
   await navigator.clipboard.writeText(
-    formatBody(await getHistoryBodyText(id)),
+    formatBody(await getOpenHistoryBodyText(id)),
   );
   flash(button);
 }
@@ -443,38 +459,52 @@ function toggleRequestBodyCriteria(root) {
 async function addStubFromHistory(event, id) {
   event.preventDefault();
   event.stopPropagation();
-  const item = await getHistoryDetail(id);
-  if (!item) return;
-  const binary = isBinaryBody(item);
-  const bodyBytes =
-    item.responseBodyAvailable && binary
-      ? await getHistoryBodyBytes(id)
-      : null;
-  const body =
-    item.responseBodyAvailable && !binary
-      ? await getHistoryBodyText(id)
-      : "";
-  const stub = await api("/admin/stubs", {
-    method: "POST",
-    body: JSON.stringify({
-      name: item.method + " " + item.path,
-      method: item.method,
-      pathPattern: "^" + escapeRegExp(pathnameOf(item.path)) + "$",
-      queryParams: regexObjectFromValues(item.requestQuery || {}),
-      requestBody: regexObjectFromValues(item.requestBody || {}),
-      status: item.status,
-      headers: item.stubResponseHeaders || omitSensitiveHeaders(item.responseHeaders) || {
-        "content-type": "application/json; charset=utf-8",
-      },
-      bodyEncoding: historyStubBodyEncoding(item),
-      body,
-      bodyBase64: bodyBytes ? bytesToBase64(bodyBytes) : "",
-    }),
-  });
-  document.querySelector('[data-tab="stubsPanel"]').click();
-  await load();
-  const detail = document.querySelector(`#stubs details[data-id="${stub.id}"]`);
-  if (detail) detail.open = true;
+  const button = event.currentTarget;
+  setHistoryActionError(id, "");
+  button.disabled = true;
+  try {
+    const item = await getHistoryDetail(id);
+    if (!item) return;
+    const binary = isBinaryBody(item);
+    const detail = button.closest("details");
+    const bodyBytes =
+      item.responseBodyAvailable && binary
+        ? await getHistoryBodyBytes(id)
+        : null;
+    const body =
+      item.responseBodyAvailable && !binary
+        ? detail?.open
+          ? await getOpenHistoryBodyText(id)
+          : await getHistoryBodyText(id)
+        : "";
+    const stub = await api("/admin/stubs", {
+      method: "POST",
+      body: JSON.stringify({
+        name: item.method + " " + item.path,
+        method: item.method,
+        pathPattern: "^" + escapeRegExp(pathnameOf(item.path)) + "$",
+        queryParams: regexObjectFromValues(item.requestQuery || {}),
+        requestBody: regexObjectFromValues(item.requestBody || {}),
+        status: item.status,
+        headers: item.stubResponseHeaders || omitSensitiveHeaders(item.responseHeaders) || {
+          "content-type": "application/json; charset=utf-8",
+        },
+        bodyEncoding: historyStubBodyEncoding(item),
+        body,
+        bodyBase64: bodyBytes ? bytesToBase64(bodyBytes) : "",
+      }),
+    });
+    document.querySelector('[data-tab="stubsPanel"]').click();
+    await load();
+    const stubDetail = document.querySelector(
+      `#stubs details[data-id="${stub.id}"]`,
+    );
+    if (stubDetail) stubDetail.open = true;
+  } catch (error) {
+    setHistoryActionError(id, `Stub failed: ${error.message}`);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 /**

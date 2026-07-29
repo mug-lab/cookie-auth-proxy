@@ -41,7 +41,7 @@ const DEFAULTS = {
   adminHost: "localhost",
   adminPort: 4301,
   historyLimit: 500,
-  maxAdminBodyBytes: 1024 * 1024,
+  maxAdminBodyBytes: 32 * 1024 * 1024,
   maxRequestBodyInspectionBytes: 10 * 1024 * 1024,
   maxResponseBodyRewriteBytes: 50 * 1024 * 1024,
   allowRemoteAccess: false,

@@ -16,6 +16,8 @@ let lastStubs = [];
 let lastOverrides = [];
 let historyRenderSignature = "";
 const historyDetails = new Map();
+const openHistoryBodyTexts = new Map();
+const historyActionErrors = new Map();
 const dirtyNewStubIds = new Set();
 const dirtyNewOverrideIds = new Set();
 let allStubsEnabled = true;
@@ -80,6 +82,28 @@ async function historyBodyResponse(id) {
  */
 async function getHistoryBodyText(id) {
   return (await historyBodyResponse(id)).text();
+}
+
+/**
+ * 開いている履歴詳細のテキストBodyを再描画時にも再利用する。
+ */
+async function getOpenHistoryBodyText(id) {
+  const key = String(id);
+  if (!openHistoryBodyTexts.has(key)) {
+    const request = getHistoryBodyText(id).catch((error) => {
+      openHistoryBodyTexts.delete(key);
+      throw error;
+    });
+    openHistoryBodyTexts.set(key, request);
+  }
+  return openHistoryBodyTexts.get(key);
+}
+
+/**
+ * 履歴詳細を閉じたときにテキストBodyキャッシュを解放する。
+ */
+function releaseOpenHistoryBodyText(id) {
+  openHistoryBodyTexts.delete(String(id));
 }
 
 /**

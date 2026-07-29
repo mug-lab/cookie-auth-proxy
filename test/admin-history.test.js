@@ -22,6 +22,7 @@ describe("admin history body API", () => {
       adminCsrfToken: "test-token",
       historyBodyDir: path.join(tempDir, "history"),
       historyLimit: 10,
+      maxAdminBodyBytes: 32 * 1024 * 1024,
       logLevel: "error",
       sensitiveHeaderNames: [],
       sensitiveCookieNames: [],
@@ -71,6 +72,43 @@ describe("admin history body API", () => {
       assert.equal(
         await bodyResponse.text(),
         '{"start":true,"end":"preserved"}',
+      );
+
+      const largeStubBody = "x".repeat(1024 * 1024 + 1);
+      const stubResponse = await fetch(`${baseUrl}/admin/stubs`, {
+        method: "POST",
+        headers: {
+          ...headers,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          body: largeStubBody,
+          bodyEncoding: "text",
+          method: "GET",
+          pathPattern: "^/api/large$",
+        }),
+      });
+      assert.equal(stubResponse.status, 201);
+      assert.equal((await stubResponse.json()).body.length, largeStubBody.length);
+
+      config.maxAdminBodyBytes = 128;
+      const tooLargeResponse = await fetch(`${baseUrl}/admin/stubs`, {
+        method: "POST",
+        headers: {
+          ...headers,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          body: "x".repeat(256),
+          bodyEncoding: "text",
+          method: "GET",
+          pathPattern: "^/api/too-large$",
+        }),
+      });
+      assert.equal(tooLargeResponse.status, 413);
+      assert.match(
+        (await tooLargeResponse.json()).error,
+        /Admin request body is too large/,
       );
 
       const deleteResponse = await fetch(`${baseUrl}/admin/history`, {

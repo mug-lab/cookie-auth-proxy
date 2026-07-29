@@ -66,6 +66,7 @@ describe("buildConfig", () => {
       assert.equal(config.apiRequestOriginUrl.origin, "https://api.invalid");
       assert.equal(config.publicOriginUrl.origin, "http://127.0.0.1:4310");
       assert.equal(config.historyBodyDir, "cookie-auth-proxy/history");
+      assert.equal(config.maxAdminBodyBytes, 32 * 1024 * 1024);
     });
   });
 

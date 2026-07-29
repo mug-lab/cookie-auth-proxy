@@ -161,7 +161,12 @@ function matchesRuleFilter(rule, filterText) {
 function renderHistory(items) {
   const knownIds = new Set(items.map((item) => String(item.id)));
   for (const id of historyDetails.keys()) {
-    if (!knownIds.has(id)) historyDetails.delete(id);
+    if (!knownIds.has(id)) {
+      historyDetails.delete(id);
+    }
+  }
+  for (const id of historyActionErrors.keys()) {
+    if (!knownIds.has(id)) historyActionErrors.delete(id);
   }
 
   const openIds = new Set(
@@ -169,6 +174,14 @@ function renderHistory(items) {
       (entry) => entry.dataset.id,
     ),
   );
+  const visibleIds = new Set(
+    items.filter(matchesHistoryFilters).map((item) => String(item.id)),
+  );
+  for (const id of openHistoryBodyTexts.keys()) {
+    if (!knownIds.has(id) || !openIds.has(id) || !visibleIds.has(id)) {
+      releaseOpenHistoryBodyText(id);
+    }
+  }
   const scrollPositions = capturePreScroll();
   const displayed = items.slice().reverse();
   const signature = [
@@ -226,6 +239,7 @@ function matchesHistoryFilters(item) {
 function renderHistoryEntry(item, openIds) {
   const statusClass = statusBucket(item.status);
   const binary = isBinaryBody(item);
+  const actionError = historyActionErrors.get(String(item.id)) || "";
   return `
       <details class="entry ${statusClass}" data-id="${escapeAttr(item.id)}" ${openIds.has(String(item.id)) ? "open" : ""} ontoggle="toggleHistoryDetail(event, '${escapeAttr(item.id)}')">
         <summary><span class="entry-head">
@@ -240,9 +254,10 @@ function renderHistoryEntry(item, openIds) {
             ${item.responseBodyRewriteSkipped ? `<span class="pill">body passthrough</span>` : ""}
             ${item.jsonOverrideSkipped ? `<span class="pill">override skipped ${item.skippedOverrideIds ? item.skippedOverrideIds.length : ""}</span>` : ""}
           </span>
-          <span class="entry-actions">
+          <span class="entry-actions history-entry-actions">
             <button title="Add stub from this response" onclick="addStubFromHistory(event, '${escapeAttr(item.id)}')" ${item.responseBodyAvailable ? "" : "disabled"}>Stub</button>
             <button title="Add JSON override from this response" onclick="addOverrideFromHistory(event, '${escapeAttr(item.id)}')">Override</button>
+            <span class="error-message history-action-error" data-history-action-error="${escapeAttr(item.id)}" aria-live="polite">${escapeHtml(actionError)}</span>
           </span>
         </span></summary>
         <div class="history-detail" data-history-detail="${escapeAttr(item.id)}"></div>
@@ -261,7 +276,17 @@ function renderFilteredOutSummary(count) {
  * 履歴行が開かれたときに詳細を遅延取得する。
  */
 async function toggleHistoryDetail(event, id) {
-  if (!event.currentTarget.open) return;
+  if (!event.currentTarget.open) {
+    releaseOpenHistoryBodyText(id);
+    const root = event.currentTarget.querySelector(
+      `[data-history-detail="${id}"]`,
+    );
+    if (root) {
+      root.innerHTML = "";
+      delete root.dataset.loaded;
+    }
+    return;
+  }
   await renderHistoryDetail(id);
 }
 
@@ -278,8 +303,10 @@ async function renderHistoryDetail(id) {
     const binary = isBinaryBody(item);
     const textBody =
       !binary && item.responseBodyAvailable
-        ? await getHistoryBodyText(id)
+        ? await getOpenHistoryBodyText(id)
         : "";
+    const detail = root.closest("details");
+    if (!root.isConnected || !detail?.open) return;
     root.dataset.loaded = "true";
     root.innerHTML = `
     <div class="muted">${escapeHtml(item.at)} / ${escapeHtml(item.origin)}</div>

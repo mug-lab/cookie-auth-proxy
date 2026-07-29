@@ -324,6 +324,17 @@ button.icon {
   align-items: center;
   margin-left: 8px;
 }
+.history-entry-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.history-action-error {
+  flex-basis: 100%;
+  font-size: 11px;
+  max-width: 320px;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
 .toolbar-group {
   display: flex;
   flex-wrap: wrap;

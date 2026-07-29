@@ -34,7 +34,7 @@
   "adminHost": "localhost",
   "adminPort": 4301,
   "historyLimit": 500,
-  "maxAdminBodyBytes": 1048576,
+  "maxAdminBodyBytes": 33554432,
   "maxRequestBodyInspectionBytes": 10485760,
   "maxResponseBodyRewriteBytes": 52428800,
   "allowRemoteAccess": false,

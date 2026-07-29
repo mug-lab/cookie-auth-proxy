@@ -122,7 +122,8 @@
     },
     "maxAdminBodyBytes": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 1,
+      "default": 33554432
     },
     "maxRequestBodyInspectionBytes": {
       "type": "integer",

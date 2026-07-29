@@ -213,7 +213,7 @@ npm package として client app に導入する場合は、通常 `cookie-auth-
   "adminHost": "localhost",
   "adminPort": 4301,
   "historyLimit": 500,
-  "maxAdminBodyBytes": 1048576,
+  "maxAdminBodyBytes": 33554432,
   "maxRequestBodyInspectionBytes": 10485760,
   "maxResponseBodyRewriteBytes": 52428800,
   "allowRemoteAccess": false
@@ -221,6 +221,8 @@ npm package として client app に導入する場合は、通常 `cookie-auth-
 ```
 
 `apiOrigin` は空文字でも起動できます。その場合、管理画面から API origin を設定するまで API リクエストは 502 になります。
+
+`maxAdminBodyBytes` は、Stub作成やImportなどで管理APIが受け付けるリクエストBodyの上限です。既定値は32MBです。履歴Bodyの表示、コピー、ダウンロードには適用されません。
 
 `apiRequestOrigin` は、API へ送る `Origin` / `Referer` ヘッダーの基準Originです。空文字の場合は `apiOrigin` に追従します。フロントエンドとAPIが別オリジンで、API側がフロントエンドのOriginを許可している場合は、認証済みCookieを取得したフロントエンドのOriginを指定します。
 
