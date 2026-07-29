@@ -9,6 +9,7 @@ const {
   setClientOrigin,
 } = require("../config");
 const {
+  clearHistory,
   exportJsonOverride,
   exportStub,
   normalizeJsonOverride,
@@ -152,6 +153,22 @@ function startAdminServer(config) {
         return;
       }
 
+      const historyBodyMatch = url.pathname.match(
+        /^\/admin\/history\/(\d+)\/body$/,
+      );
+      if (historyBodyMatch && req.method === "GET") {
+        const item = config.runtime.history.find(
+          (entry) => String(entry.id) === historyBodyMatch[1],
+        );
+        if (!item) {
+          sendJson(res, 404, { error: "History item not found" });
+          return;
+        }
+
+        await sendHistoryBody(res, item, config);
+        return;
+      }
+
       const historyMatch = url.pathname.match(/^\/admin\/history\/(\d+)$/);
       if (historyMatch && req.method === "GET") {
         const item = config.runtime.history.find(
@@ -167,7 +184,7 @@ function startAdminServer(config) {
       }
 
       if (req.method === "DELETE" && url.pathname === "/admin/history") {
-        config.runtime.history = [];
+        await clearHistory(config);
         sendJson(res, 200, { ok: true });
         return;
       }
@@ -411,6 +428,10 @@ function startAdminServer(config) {
 
       sendJson(res, 404, { error: "Not found" });
     } catch (error) {
+      if (res.headersSent) {
+        res.destroy(error);
+        return;
+      }
       sendJson(res, error.statusCode || 500, { error: error.message });
     }
   });
@@ -442,11 +463,10 @@ function sendJson(res, status, value) {
  * 一覧取得用に重いレスポンス本文を除いた履歴サマリを作る。
  */
 function summarizeHistoryItem(item, config) {
+  const publicItem = historyItemMetadata(item);
   return {
-    ...item,
+    ...publicItem,
     responseHeaders: maskSensitiveHeaders(item.responseHeaders || {}, config),
-    responseBody: "",
-    responseBodyBase64: "",
   };
 }
 
@@ -454,14 +474,82 @@ function summarizeHistoryItem(item, config) {
  * 管理画面へ返す履歴詳細からセンシティブ値をマスクし、Stub化用ヘッダを別枠で返す。
  */
 function historyItemForAdmin(item, config) {
+  const publicItem = historyItemMetadata(item);
   return {
-    ...item,
+    ...publicItem,
     responseHeaders: maskSensitiveHeaders(item.responseHeaders || {}, config),
     stubResponseHeaders: omitSensitiveHeaders(
       item.responseHeaders || {},
       config,
     ),
   };
+}
+
+/**
+ * 履歴Bodyの内部ファイル名や旧インメモリ値を管理APIへ露出させない。
+ */
+function historyItemMetadata(item) {
+  const {
+    responseBodyFileName,
+    responseBodyBuffer,
+    responseBody,
+    responseBodyBase64,
+    responseBodyStorageError,
+    ...metadata
+  } = item;
+  return {
+    ...metadata,
+    responseBodyStorageError: responseBodyStorageError
+      ? "Response body could not be stored."
+      : "",
+  };
+}
+
+/**
+ * 履歴Bodyファイルを管理画面へそのままストリーミングする。
+ */
+async function sendHistoryBody(res, item, config) {
+  if (!item.responseBodyAvailable || !item.responseBodyFileName) {
+    sendJson(res, 404, { error: "Response body is not available" });
+    return;
+  }
+
+  const filePath = config.runtime.historyBodyStore.pathFor(
+    item.responseBodyFileName,
+  );
+  let stats;
+  try {
+    stats = await fs.promises.stat(filePath);
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      sendJson(res, 404, { error: "Response body file not found" });
+      return;
+    }
+    throw error;
+  }
+
+  const contentType =
+    headerValue(item.responseHeaders, "content-type") ||
+    "application/octet-stream";
+  res.writeHead(200, {
+    "content-type": contentType,
+    "cache-control": "no-store",
+    "content-length": stats.size,
+  });
+  const stream = fs.createReadStream(filePath);
+  stream.on("error", (error) => res.destroy(error));
+  stream.pipe(res);
+}
+
+/**
+ * 大文字小文字を無視してHTTPヘッダ値を取得する。
+ */
+function headerValue(headers, name) {
+  const entry = Object.entries(headers || {}).find(
+    ([key]) => key.toLowerCase() === name.toLowerCase(),
+  );
+  if (!entry) return "";
+  return Array.isArray(entry[1]) ? entry[1].join(", ") : String(entry[1]);
 }
 
 /**

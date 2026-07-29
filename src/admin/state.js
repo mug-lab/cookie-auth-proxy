@@ -16,7 +16,8 @@ let lastStubs = [];
 let lastOverrides = [];
 let historyRenderSignature = "";
 const historyDetails = new Map();
-const historyDisplayLimit = 80;
+const openHistoryBodyTexts = new Map();
+const historyActionErrors = new Map();
 const dirtyNewStubIds = new Set();
 const dirtyNewOverrideIds = new Set();
 let allStubsEnabled = true;
@@ -53,6 +54,63 @@ async function api(path, options) {
     }
   }
   return res.json();
+}
+
+/**
+ * 履歴Bodyを必要になった時だけ管理APIから取得する。
+ */
+async function historyBodyResponse(id) {
+  const res = await fetch(`/admin/history/${id}/body`, {
+    headers: {
+      "x-csrf-token": adminCsrfToken,
+    },
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    try {
+      throw new Error(JSON.parse(body).error || body);
+    } catch (error) {
+      if (error instanceof SyntaxError) throw new Error(body);
+      throw error;
+    }
+  }
+  return res;
+}
+
+/**
+ * 履歴BodyをUTF-8テキストとして取得する。
+ */
+async function getHistoryBodyText(id) {
+  return (await historyBodyResponse(id)).text();
+}
+
+/**
+ * 開いている履歴詳細のテキストBodyを再描画時にも再利用する。
+ */
+async function getOpenHistoryBodyText(id) {
+  const key = String(id);
+  if (!openHistoryBodyTexts.has(key)) {
+    const request = getHistoryBodyText(id).catch((error) => {
+      openHistoryBodyTexts.delete(key);
+      throw error;
+    });
+    openHistoryBodyTexts.set(key, request);
+  }
+  return openHistoryBodyTexts.get(key);
+}
+
+/**
+ * 履歴詳細を閉じたときにテキストBodyキャッシュを解放する。
+ */
+function releaseOpenHistoryBodyText(id) {
+  openHistoryBodyTexts.delete(String(id));
+}
+
+/**
+ * 履歴Bodyをバイト列として取得する。
+ */
+async function getHistoryBodyBytes(id) {
+  return new Uint8Array(await (await historyBodyResponse(id)).arrayBuffer());
 }
 
 /**

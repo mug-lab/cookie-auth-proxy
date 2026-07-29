@@ -132,16 +132,17 @@ describe("safe regex integration", () => {
     );
   });
 
-  it("keeps only the newest history body bytes when body history is too large", () => {
+  it("keeps the complete history body buffer for file storage", () => {
     const historyBody = historyBodyFromBuffer(
       Buffer.from("0123456789", "utf8"),
       "text",
-      4,
     );
 
-    assert.equal(historyBody.responseBody, "6789");
+    assert.equal(
+      historyBody.responseBodyBuffer.toString("utf8"),
+      "0123456789",
+    );
     assert.equal(historyBody.responseBodySize, 10);
-    assert.equal(historyBody.responseBodyStoredSize, 4);
-    assert.equal(historyBody.responseBodyTruncated, true);
+    assert.equal(historyBody.responseBodyEncoding, "text");
   });
 });

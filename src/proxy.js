@@ -9,7 +9,12 @@ const {
   hasDoctorError,
 } = require("./diagnostics");
 const { initConfig } = require("./init");
-const { createRuntimeState } = require("./runtime");
+const {
+  cleanupHistoryBodyStore,
+  cleanupHistoryBodyStoreSync,
+  createRuntimeState,
+  initializeHistoryBodyStore,
+} = require("./runtime");
 const { startAdminServer } = require("./server/admin-server");
 const { startProxyServer } = require("./server/proxy-server");
 const { version } = require("../package.json");
@@ -56,9 +61,45 @@ async function main() {
   const config = buildConfig(argv);
   config.adminCsrfToken = crypto.randomBytes(32).toString("base64url");
   config.runtime = createRuntimeState(config);
+  initializeHistoryBodyStore(config);
+  registerHistoryBodyCleanup(config);
 
   startProxyServer(config);
   startAdminServer(config);
+}
+
+/**
+ * 通常終了とCtrl+Cのどちらでも履歴Body一時ファイルを削除する。
+ */
+function registerHistoryBodyCleanup(config) {
+  let cleaned = false;
+  const cleanup = async () => {
+    if (cleaned) return;
+    cleaned = true;
+    try {
+      await cleanupHistoryBodyStore(config);
+    } catch (error) {
+      console.error(`Failed to clean history body files: ${error.message}`);
+    }
+  };
+
+  process.once("exit", () => {
+    if (cleaned) return;
+    cleaned = true;
+    try {
+      cleanupHistoryBodyStoreSync(config);
+    } catch (error) {
+      console.error(`Failed to clean history body files: ${error.message}`);
+    }
+  });
+  process.once("SIGINT", async () => {
+    await cleanup();
+    process.exit(130);
+  });
+  process.once("SIGTERM", async () => {
+    await cleanup();
+    process.exit(143);
+  });
 }
 
 /**
@@ -90,7 +131,7 @@ function helpText(command) {
       "",
       "Options:",
       "  --config <path>        Config file path. Default: cookie-auth-proxy.config.json",
-      "  --support-dir <path>   Folder for stubs, overrides, and schema files.",
+      "  --support-dir <path>   Folder for stubs, overrides, history, and schema files.",
       "  --force, -f            Overwrite existing files.",
       "  --help, -h             Show this help.",
     ].join("\n");
@@ -140,6 +181,8 @@ function helpText(command) {
     "                         Folder loaded as stubs on startup.",
     "  --startup-override-import-dir <path>",
     "                         Folder loaded as JSON Overrides on startup.",
+    "  --history-body-dir <path>",
+    "                         Git-ignored folder used for temporary history bodies.",
     "  --server-app-path <path>",
     "                         Path opened by the admin UI Open Server App button.",
     "  --logLevel <silent|error|info|debug>",

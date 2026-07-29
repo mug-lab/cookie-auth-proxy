@@ -1,6 +1,6 @@
 {
   "name": "@mug-lab/cookie-auth-proxy",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Local development proxy for cookie-authenticated web apps.",
   "type": "commonjs",
   "license": "MIT",
@@ -21,6 +21,7 @@
     "SECURITY.md",
     "config.json",
     "cookie-auth-proxy.config.example.json",
+    "history/.gitignore",
     "stubs/README.md",
     "overrides/README.md"
   ],

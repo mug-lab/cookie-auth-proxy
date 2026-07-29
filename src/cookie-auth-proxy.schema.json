@@ -96,6 +96,11 @@
     "startupOverrideImportDir": {
       "type": "string"
     },
+    "historyBodyDir": {
+      "type": "string",
+      "minLength": 1,
+      "default": "cookie-auth-proxy/history"
+    },
     "serverAppPath": {
       "type": "string",
       "default": "/"
@@ -113,21 +118,18 @@
     "historyLimit": {
       "type": "integer",
       "minimum": 0,
-      "default": 200
+      "default": 500
     },
     "maxAdminBodyBytes": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 1,
+      "default": 33554432
     },
     "maxRequestBodyInspectionBytes": {
       "type": "integer",
       "minimum": 0
     },
     "maxResponseBodyRewriteBytes": {
-      "type": "integer",
-      "minimum": 0
-    },
-    "maxHistoryBodyBytes": {
       "type": "integer",
       "minimum": 0
     },

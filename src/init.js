@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const readline = require("node:readline/promises");
+const { GITIGNORE_CONTENT } = require("./history-store");
 
 const DEFAULT_CONFIG_FILENAME = "cookie-auth-proxy.config.json";
 const DEFAULT_SUPPORT_DIR = "cookie-auth-proxy";
@@ -69,6 +70,7 @@ async function initConfig(argv) {
   const supportDir = await resolveSupportDir(options.supportDir);
   const stubDir = toConfigPath(path.join(supportDir, "stubs"));
   const overrideDir = toConfigPath(path.join(supportDir, "overrides"));
+  const historyDir = toConfigPath(path.join(supportDir, "history"));
   const schemaPath = toConfigPath(
     path.join(supportDir, "cookie-auth-proxy.schema.json"),
   );
@@ -99,6 +101,11 @@ async function initConfig(argv) {
       targetPath: path.resolve(process.cwd(), schemaPath),
       displayPath: schemaPath,
     },
+    {
+      content: GITIGNORE_CONTENT,
+      targetPath: path.resolve(process.cwd(), historyDir, ".gitignore"),
+      displayPath: toConfigPath(path.join(historyDir, ".gitignore")),
+    },
   ];
 
   files.forEach((file) => assertCanCopyInitFile(file, options.force));
@@ -108,6 +115,7 @@ async function initConfig(argv) {
     schemaPath,
     startupStubImportDir: stubDir,
     startupOverrideImportDir: overrideDir,
+    historyBodyDir: historyDir,
   });
   files.slice(1).forEach(copyInitFile);
 
@@ -131,7 +139,7 @@ async function resolveSupportDir(inputDir) {
 
   try {
     const answer = await rl.question(
-      `Destination folder for stubs/overrides [${DEFAULT_SUPPORT_DIR}]: `,
+      `Destination folder for stubs/overrides/history [${DEFAULT_SUPPORT_DIR}]: `,
     );
     return normalizeSupportDir(answer);
   } finally {
@@ -171,6 +179,7 @@ function copyConfigFile({
   targetPath,
   startupStubImportDir,
   startupOverrideImportDir,
+  historyBodyDir,
   schemaPath,
 }) {
   const config = JSON.parse(fs.readFileSync(sourcePath, "utf8"));
@@ -179,6 +188,7 @@ function copyConfigFile({
   );
   config.startupStubImportDir = startupStubImportDir;
   config.startupOverrideImportDir = startupOverrideImportDir;
+  config.historyBodyDir = historyBodyDir;
   fs.mkdirSync(path.dirname(targetPath), { recursive: true });
   fs.writeFileSync(`${targetPath}`, `${JSON.stringify(config, null, 2)}\n`);
 }
@@ -186,9 +196,13 @@ function copyConfigFile({
 /**
  * initで配布するテンプレートファイルをコピーする。
  */
-function copyInitFile({ sourcePath, targetPath }) {
+function copyInitFile({ sourcePath, targetPath, content }) {
   fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-  fs.copyFileSync(sourcePath, targetPath);
+  if (content !== undefined) {
+    fs.writeFileSync(targetPath, content, "utf8");
+  } else {
+    fs.copyFileSync(sourcePath, targetPath);
+  }
 }
 
 /**

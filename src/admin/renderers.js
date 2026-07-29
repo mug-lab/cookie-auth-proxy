@@ -161,7 +161,12 @@ function matchesRuleFilter(rule, filterText) {
 function renderHistory(items) {
   const knownIds = new Set(items.map((item) => String(item.id)));
   for (const id of historyDetails.keys()) {
-    if (!knownIds.has(id)) historyDetails.delete(id);
+    if (!knownIds.has(id)) {
+      historyDetails.delete(id);
+    }
+  }
+  for (const id of historyActionErrors.keys()) {
+    if (!knownIds.has(id)) historyActionErrors.delete(id);
   }
 
   const openIds = new Set(
@@ -169,8 +174,16 @@ function renderHistory(items) {
       (entry) => entry.dataset.id,
     ),
   );
+  const visibleIds = new Set(
+    items.filter(matchesHistoryFilters).map((item) => String(item.id)),
+  );
+  for (const id of openHistoryBodyTexts.keys()) {
+    if (!knownIds.has(id) || !openIds.has(id) || !visibleIds.has(id)) {
+      releaseOpenHistoryBodyText(id);
+    }
+  }
   const scrollPositions = capturePreScroll();
-  const displayed = items.slice(-historyDisplayLimit).reverse();
+  const displayed = items.slice().reverse();
   const signature = [
     historyFilter,
     pathFilter,
@@ -226,6 +239,7 @@ function matchesHistoryFilters(item) {
 function renderHistoryEntry(item, openIds) {
   const statusClass = statusBucket(item.status);
   const binary = isBinaryBody(item);
+  const actionError = historyActionErrors.get(String(item.id)) || "";
   return `
       <details class="entry ${statusClass}" data-id="${escapeAttr(item.id)}" ${openIds.has(String(item.id)) ? "open" : ""} ontoggle="toggleHistoryDetail(event, '${escapeAttr(item.id)}')">
         <summary><span class="entry-head">
@@ -234,15 +248,16 @@ function renderHistoryEntry(item, openIds) {
             <span class="pill status-pill">${escapeHtml(item.status)}</span>
             <span class="pill">${escapeHtml(item.type)}</span>
             <span class="pill">${escapeHtml(item.durationMs)}ms</span>
-            ${binary ? `<span class="pill">${bodySizeLabel(item.responseBodySize)}</span>` : ""}
-            ${item.responseBodyTruncated ? `<span class="pill">body truncated</span>` : ""}
+            ${item.responseBodySize ? `<span class="pill">${bodySizeLabel(item.responseBodySize)}</span>` : ""}
+            ${item.responseBodyAvailable ? "" : `<span class="pill">body unavailable</span>`}
             ${item.appliedOverrideIds && item.appliedOverrideIds.length ? `<span class="pill">override ${item.appliedOverrideIds.length}</span>` : ""}
             ${item.responseBodyRewriteSkipped ? `<span class="pill">body passthrough</span>` : ""}
             ${item.jsonOverrideSkipped ? `<span class="pill">override skipped ${item.skippedOverrideIds ? item.skippedOverrideIds.length : ""}</span>` : ""}
           </span>
-          <span class="entry-actions">
-            <button title="Add stub from this response" onclick="addStubFromHistory(event, '${escapeAttr(item.id)}')">Stub</button>
+          <span class="entry-actions history-entry-actions">
+            <button title="Add stub from this response" onclick="addStubFromHistory(event, '${escapeAttr(item.id)}')" ${item.responseBodyAvailable ? "" : "disabled"}>Stub</button>
             <button title="Add JSON override from this response" onclick="addOverrideFromHistory(event, '${escapeAttr(item.id)}')">Override</button>
+            <span class="error-message history-action-error" data-history-action-error="${escapeAttr(item.id)}" aria-live="polite">${escapeHtml(actionError)}</span>
           </span>
         </span></summary>
         <div class="history-detail" data-history-detail="${escapeAttr(item.id)}"></div>
@@ -261,7 +276,17 @@ function renderFilteredOutSummary(count) {
  * 履歴行が開かれたときに詳細を遅延取得する。
  */
 async function toggleHistoryDetail(event, id) {
-  if (!event.currentTarget.open) return;
+  if (!event.currentTarget.open) {
+    releaseOpenHistoryBodyText(id);
+    const root = event.currentTarget.querySelector(
+      `[data-history-detail="${id}"]`,
+    );
+    if (root) {
+      root.innerHTML = "";
+      delete root.dataset.loaded;
+    }
+    return;
+  }
   await renderHistoryDetail(id);
 }
 
@@ -273,16 +298,18 @@ async function renderHistoryDetail(id) {
   if (!root || root.dataset.loaded === "true") return;
 
   root.innerHTML = `<p class="muted">Loading detail...</p>`;
-  const item = await getHistoryDetail(id);
-  const binary = isBinaryBody(item);
-  root.dataset.loaded = "true";
-  root.innerHTML = `
+  try {
+    const item = await getHistoryDetail(id);
+    const binary = isBinaryBody(item);
+    const textBody =
+      !binary && item.responseBodyAvailable
+        ? await getOpenHistoryBodyText(id)
+        : "";
+    const detail = root.closest("details");
+    if (!root.isConnected || !detail?.open) return;
+    root.dataset.loaded = "true";
+    root.innerHTML = `
     <div class="muted">${escapeHtml(item.at)} / ${escapeHtml(item.origin)}</div>
-    ${
-      item.responseBodyTruncated
-        ? `<p class="muted">Response body display was truncated by size limit. Showing the newest ${bodySizeLabel(item.responseBodyStoredSize)} of ${bodySizeLabel(item.responseBodySize)}.</p>`
-        : ""
-    }
     ${
       item.responseBodyRewriteSkipped
         ? `<p class="muted">Response body rewrite was skipped because the body exceeded the configured rewrite size limit.</p>`
@@ -298,16 +325,23 @@ async function renderHistoryDetail(id) {
     <div class="section-head">
       <h3>Body</h3>
       ${
-        binary
+        !item.responseBodyAvailable
+          ? ""
+          : binary
           ? `<button class="icon" title="Download response body" onclick="downloadHistoryBody(event, '${escapeAttr(item.id)}')">DL</button>`
           : `<button class="icon" title="Copy response body" onclick="copyBody(event, '${escapeAttr(item.id)}')">Copy</button>`
       }
     </div>
     ${
-      binary
+      !item.responseBodyAvailable
+        ? `<p class="muted">${escapeHtml(item.responseBodyStorageError || "Response body is not available.")}</p>`
+        : binary
         ? `<p class="muted">Binary body (${bodySizeLabel(item.responseBodySize)}). Use Download or create a stub from this history row.</p>`
-        : `<pre data-scroll-key="${escapeAttr(item.id)}:body">${escapeHtml(formatBody(item.responseBody || ""))}</pre>`
+        : `<pre data-scroll-key="${escapeAttr(item.id)}:body">${escapeHtml(formatBody(textBody))}</pre>`
     }`;
+  } catch (error) {
+    root.innerHTML = `<p class="error">${escapeHtml(error.message)}</p>`;
+  }
 }
 
 /**

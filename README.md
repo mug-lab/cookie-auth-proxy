@@ -103,6 +103,8 @@ npx cookie-auth-proxy init
       README.md
     overrides/
       README.md
+    history/
+      .gitignore
 ```
 
 `cookie-auth-proxy.config.json` の `clientOrigin` と `apiOrigin` を環境に合わせて変更します。
@@ -142,7 +144,7 @@ npm run cookie-auth-proxy
 
 ## サポートフォルダの変更
 
-スタブや Override の置き場を変えたい場合は、`init` 時に `--support-dir` を指定します。パスはプロジェクトルートからの相対パスです。
+スタブ、Override、履歴一時ファイルの置き場を変えたい場合は、`init` 時に `--support-dir` を指定します。パスはプロジェクトルートからの相対パスです。
 
 ```console
 npx cookie-auth-proxy init --support-dir tools/cookie-auth-proxy
@@ -160,9 +162,11 @@ npx cookie-auth-proxy init --support-dir tools/cookie-auth-proxy
         README.md
       overrides/
         README.md
+      history/
+        .gitignore
 ```
 
-同時に `cookie-auth-proxy.config.json` の `startupStubImportDir` と `startupOverrideImportDir` も更新されます。
+同時に `cookie-auth-proxy.config.json` の `startupStubImportDir`、`startupOverrideImportDir`、`historyBodyDir` も更新されます。
 
 既存ファイルを上書きしたい場合は `--force` を付けます。
 
@@ -179,7 +183,7 @@ npm install
 npm start
 ```
 
-スタンドアロン用の `config.json` は、リポジトリ直下の `stubs` と `overrides` を起動時インポート先として使います。
+スタンドアロン用の `config.json` は、リポジトリ直下の `stubs` と `overrides` を起動時インポート先、`history` を履歴Bodyの一時保存先として使います。
 
 ## 設定ファイル
 
@@ -204,19 +208,21 @@ npm package として client app に導入する場合は、通常 `cookie-auth-
   "apiCookie": "sessionId=; authState=",
   "startupStubImportDir": "cookie-auth-proxy/stubs",
   "startupOverrideImportDir": "cookie-auth-proxy/overrides",
+  "historyBodyDir": "cookie-auth-proxy/history",
   "serverAppPath": "/",
   "adminHost": "localhost",
   "adminPort": 4301,
-  "historyLimit": 200,
-  "maxAdminBodyBytes": 1048576,
+  "historyLimit": 500,
+  "maxAdminBodyBytes": 33554432,
   "maxRequestBodyInspectionBytes": 10485760,
   "maxResponseBodyRewriteBytes": 52428800,
-  "maxHistoryBodyBytes": 524288,
   "allowRemoteAccess": false
 }
 ```
 
 `apiOrigin` は空文字でも起動できます。その場合、管理画面から API origin を設定するまで API リクエストは 502 になります。
+
+`maxAdminBodyBytes` は、Stub作成やImportなどで管理APIが受け付けるリクエストBodyの上限です。既定値は32MBです。履歴Bodyの表示、コピー、ダウンロードには適用されません。
 
 `apiRequestOrigin` は、API へ送る `Origin` / `Referer` ヘッダーの基準Originです。空文字の場合は `apiOrigin` に追従します。フロントエンドとAPIが別オリジンで、API側がフロントエンドのOriginを許可している場合は、認証済みCookieを取得したフロントエンドのOriginを指定します。
 
@@ -259,6 +265,7 @@ cookie-auth-proxy [apiOrigin] [options]
 - `--dry-run`: 起動せずに設定と起動時Importを検証
 - `--startup-stub-import-dir <path>`: 起動時に読み込むスタブフォルダを指定
 - `--startup-override-import-dir <path>`: 起動時に読み込む Override フォルダを指定
+- `--history-body-dir <path>`: 履歴Bodyの一時保存フォルダを指定
 - `--server-app-path <path>`: 管理画面の `Open Server App` ボタンで開くパスを指定
 - `--logLevel <silent|error|info|debug>`: ログレベルを指定
 - `--version`, `-v`: バージョンを表示
@@ -286,7 +293,7 @@ CLI arguments > environment variables > config file > defaults
 cookie-auth-proxy doctor --config cookie-auth-proxy.config.json
 ```
 
-`doctor` は config、起動時Importフォルダ、port空き、API origin allowlist などを確認します。設定だけを検証して終了したい場合は `--dry-run` を使います。
+`doctor` は config、起動時Importフォルダ、履歴Body一時フォルダ、port空き、API origin allowlist などを確認します。設定だけを検証して終了したい場合は `--dry-run` を使います。
 
 ```console
 cookie-auth-proxy --config cookie-auth-proxy.config.json --dry-run
@@ -304,6 +311,7 @@ cookie-auth-proxy --config cookie-auth-proxy.config.json --dry-run
 - `PROXY_PORT`
 - `STARTUP_STUB_IMPORT_DIR`
 - `STARTUP_OVERRIDE_IMPORT_DIR`
+- `HISTORY_BODY_DIR`
 - `SERVER_APP_PATH`
 - `ADMIN_HOST`
 - `ADMIN_PORT`
@@ -441,16 +449,18 @@ Shell や VSCode の入力履歴に残る可能性があるため、共有端末
 - 展開時のStub/JSON Override適用情報の確認
 - 履歴からスタブまたは JSON Override を追加
 
-履歴件数は `historyLimit` で制限できます。画面表示しない古い履歴は切り捨てます。
+履歴件数は `historyLimit` で制限できます。上限を超えた古い履歴は、対応するBody一時ファイルと一緒に削除します。
 
 ```json
 {
-  "historyLimit": 200,
-  "maxHistoryBodyBytes": 524288
+  "historyLimit": 500,
+  "historyBodyDir": "cookie-auth-proxy/history"
 }
 ```
 
-レスポンス Body が `maxHistoryBodyBytes` を超えた場合、履歴には新しい側の一部だけを保存します。画面上にはサイズ上限で切り捨てられたことを表示します。
+レスポンス Body は途中で切り捨てず、`historyBodyDir` 配下の一時ファイルへ保存します。履歴一覧にはメタデータだけを保持し、Bodyは履歴行を開いたとき、コピー、ダウンロード、Stub作成を実行したときに読み込みます。
+
+一時ファイルは起動時、正常終了時、履歴のClear時に削除します。誤設定によるファイル削除を避けるため、既存の非空フォルダはcookie-auth-proxy専用の安全マーカーがない限り使用を拒否します。`init` が作る `history/.gitignore` によりGit管理対象からは除外されますが、クラウド同期、バックアップ、ウイルス対策ソフトなどの対象外になるわけではありません。機密性の高いレスポンスを扱う場合は、`historyBodyDir` の保存場所も環境に合わせて選んでください。
 
 ## スタブ
 
@@ -657,7 +667,7 @@ Cookie のセッション期限が短い場合でも、Cookie 自体は認証情
 
 レスポンスBodyのOrigin書き換えとJSON Overrideは `maxResponseBodyRewriteBytes` 以下の場合だけ実行します。上限を超えた場合、ヘッダ書き換えは維持しつつBodyは未加工のままストリーミングします。履歴には `body passthrough` や `override skipped` として表示します。
 
-履歴に保存するレスポンスBodyにも表示用の上限があります。必要に応じて `maxAdminBodyBytes`、`maxRequestBodyInspectionBytes`、`maxResponseBodyRewriteBytes`、`maxHistoryBodyBytes` を調整してください。
+履歴のレスポンスBodyは `historyBodyDir` へ一時保存され、サイズによる切り捨ては行いません。必要に応じて `historyLimit`、`maxAdminBodyBytes`、`maxRequestBodyInspectionBytes`、`maxResponseBodyRewriteBytes` を調整してください。
 
 ## 開発メモ / Development Note
 
